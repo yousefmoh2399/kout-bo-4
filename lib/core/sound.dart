@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/emote.dart';
+
 enum Sfx { card, deal, bid, turn, tick, win, lose, trick, click }
 
 class SoundService {
@@ -10,6 +12,12 @@ class SoundService {
   static final SoundService instance = SoundService._();
 
   final ValueNotifier<bool> enabled = ValueNotifier<bool>(true);
+  final ValueNotifier<bool> voices = ValueNotifier<bool>(true);
+  final ValueNotifier<bool> voiceAssetsAvailable = ValueNotifier<bool>(false);
+  final Set<String> _voiceAssets = {};
+  AudioPlayer? _voicePlayer;
+  bool _startingVoice = false;
+
   final ValueNotifier<bool> haptics = ValueNotifier<bool>(true);
   final ValueNotifier<double> volume = ValueNotifier<double>(0.85);
   final ValueNotifier<bool> turnAlert = ValueNotifier<bool>(true);
@@ -26,7 +34,8 @@ class SoundService {
 
   /// يُستدعى عند تغير حالة التطبيق (مثل قفل الشاشة أو الخروج للخلفية).
   void onAppLifecycleChanged(AppLifecycleState state) {
-    _inBackground = state == AppLifecycleState.paused ||
+    _inBackground =
+        state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.hidden;
     if (_inBackground) {
@@ -36,6 +45,10 @@ class SoundService {
 
   /// إيقاف فوري لكل الأصوات التي تعمل حالياً.
   Future<void> stopAll() async {
+    await Future.wait([stopVoices(), _stopEffects()]);
+  }
+
+  Future<void> _stopEffects() async {
     for (final p in _pool) {
       try {
         await p.stop();
@@ -45,6 +58,24 @@ class SoundService {
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
+    try {
+      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+      const prefix = 'assets/';
+      _voiceAssets.addAll(
+        manifest
+            .listAssets()
+            .where(
+              (path) =>
+                  path.startsWith('${prefix}sounds/player_') &&
+                  path.endsWith('.mp3'),
+            )
+            .map((path) => path.substring(prefix.length)),
+      );
+      voiceAssetsAvailable.value = _voiceAssets.isNotEmpty;
+    } catch (error) {
+      debugPrint('Could not read character audio assets: $error');
+    }
+    voices.value = prefs.getBool('table_voice_enabled') ?? true;
     enabled.value = prefs.getBool('sound_enabled') ?? true;
     haptics.value = prefs.getBool('haptics_enabled') ?? true;
     volume.value = prefs.getDouble('sound_volume') ?? 0.85;
@@ -60,12 +91,7 @@ class SoundService {
             usageType: AndroidUsageType.game,
             audioFocus: AndroidAudioFocus.none,
           ),
-          iOS: AudioContextIOS(
-            category: AVAudioSessionCategory.ambient,
-            options: {
-              AVAudioSessionOptions.mixWithOthers,
-            },
-          ),
+          iOS: AudioContextIOS(category: AVAudioSessionCategory.ambient),
         ),
       );
       await _ensurePool();
@@ -94,8 +120,53 @@ class SoundService {
 
   Future<void> setEnabled(bool value) async {
     enabled.value = value;
+    if (!value) await _stopEffects();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('sound_enabled', value);
+  }
+
+  bool hasPhrase(int seat, String phrase) =>
+      _voiceAssets.contains(tableVoiceAsset(seat, phrase));
+
+  Future<void> setVoices(bool value) async {
+    voices.value = value;
+    if (!value) await stopVoices();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('table_voice_enabled', value);
+  }
+
+  Future<void> playPhrase(
+    int seat,
+    String phrase, {
+    bool interrupt = false,
+  }) async {
+    final asset = tableVoiceAsset(seat, phrase);
+    if (_inBackground ||
+        !voices.value ||
+        _startingVoice ||
+        asset == null ||
+        !_voiceAssets.contains(asset)) {
+      return;
+    }
+    final player = _voicePlayer ??= AudioPlayer();
+    if (player.state == PlayerState.playing && !interrupt) return;
+    _startingVoice = true;
+    try {
+      await player.play(AssetSource(asset), volume: volume.value);
+      if (_inBackground || !voices.value) await player.stop();
+    } catch (error) {
+      debugPrint('Could not play character audio: $error');
+    } finally {
+      _startingVoice = false;
+    }
+  }
+
+  Future<void> stopVoices() async {
+    try {
+      await _voicePlayer?.stop();
+    } catch (error) {
+      debugPrint('Could not stop character audio: $error');
+    }
   }
 
   Future<void> setHaptics(bool value) async {

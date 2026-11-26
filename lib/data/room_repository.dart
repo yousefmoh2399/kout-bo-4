@@ -19,22 +19,28 @@ class RoomRepository {
       throw Exception('سجّل الدخول أولاً للتمكن من اللعب أونلاين.');
     }
     try {
-      final code = await _client.rpc('create_room_with_stake', params: {
-        'p_name': name,
-        'p_target': settings.targetScore,
-        'p_turn': settings.turnSeconds,
-        'p_stake': settings.stakePoints,
-      });
+      final code = await _client.rpc(
+        'create_room_with_stake',
+        params: {
+          'p_name': name,
+          'p_target': settings.targetScore,
+          'p_turn': settings.turnSeconds,
+          'p_stake': settings.stakePoints,
+        },
+      );
       return code as String;
     } catch (e) {
       // إذا كانت الغرفة بدون نقاط وفشلت دالة النقاط، نجرب الدالة الكلاسيكية كاحتياط
       if (settings.stakePoints == 0) {
         try {
-          final code = await _client.rpc('create_room', params: {
-            'p_name': name,
-            'p_target': settings.targetScore,
-            'p_turn': settings.turnSeconds,
-          });
+          final code = await _client.rpc(
+            'create_room',
+            params: {
+              'p_name': name,
+              'p_target': settings.targetScore,
+              'p_turn': settings.turnSeconds,
+            },
+          );
           return code as String;
         } catch (_) {}
       }
@@ -62,10 +68,10 @@ class RoomRepository {
         }
       } catch (_) {}
     }
-    final json = await _client.rpc('join_room_with_stake', params: {
-      'p_code': cleanCode,
-      'p_name': name,
-    });
+    final json = await _client.rpc(
+      'join_room_with_stake',
+      params: {'p_code': cleanCode, 'p_name': name},
+    );
     return Room.fromJson(Map<String, dynamic>.from(json as Map));
   }
 
@@ -90,18 +96,19 @@ class RoomRepository {
       _client.rpc('leave_room', params: {'p_code': code});
 
   Future<void> setSeatBot(String code, int seat, bool bot) => _client.rpc(
-        'set_seat_bot',
-        params: {'p_code': code, 'p_seat': seat, 'p_bot': bot},
-      );
+    'set_seat_bot',
+    params: {'p_code': code, 'p_seat': seat, 'p_bot': bot},
+  );
 
-  Future<void> switchSeat(String code, int targetSeat) =>
-      _client.rpc('switch_seat', params: {
-        'p_code': code.trim().toUpperCase(),
-        'p_target_seat': targetSeat,
-      });
+  Future<void> switchSeat(String code, int targetSeat) => _client.rpc(
+    'switch_seat',
+    params: {'p_code': code.trim().toUpperCase(), 'p_target_seat': targetSeat},
+  );
 
-  Future<void> startRoom(String code) =>
-      _client.rpc('start_room', params: {'p_code': code});
+  Future<void> startRoom(String code) => _client.rpc(
+    'start_room',
+    params: {'p_code': code, 'p_allow_bots': false},
+  );
 
   Future<void> finishRoom(String code) =>
       _client.rpc('finish_room', params: {'p_code': code});
@@ -122,7 +129,10 @@ class RoomRepository {
     controller = StreamController<Room?>(
       onListen: () async {
         channel = _client
-            .channel('room-db-$code')
+            .channel(
+              'room-db-$code',
+              opts: const RealtimeChannelConfig(private: true),
+            )
             .onPostgresChanges(
               event: PostgresChangeEvent.all,
               schema: 'public',
@@ -141,8 +151,11 @@ class RoomRepository {
               },
             )
             .subscribe();
-        final row =
-            await _client.from('rooms').select().eq('code', code).maybeSingle();
+        final row = await _client
+            .from('rooms')
+            .select()
+            .eq('code', code)
+            .maybeSingle();
         if (row != null && !controller.isClosed) {
           controller.add(Room.fromJson(row));
         }

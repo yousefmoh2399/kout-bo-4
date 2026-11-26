@@ -34,7 +34,6 @@ class GamePage extends StatefulWidget {
     this.onEmote,
     this.onBackground,
     this.hostLost,
-    this.onTakeOverHost,
     this.onResync,
   });
 
@@ -47,7 +46,6 @@ class GamePage extends StatefulWidget {
   final ValueChanged<String>? onEmote;
   final ValueChanged<bool>? onBackground;
   final ValueListenable<bool>? hostLost;
-  final VoidCallback? onTakeOverHost;
   final VoidCallback? onResync;
 
   @override
@@ -81,6 +79,8 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
     for (final t in _bubbleTimers.values) {
       t.cancel();
     }
+    SoundService.instance.stopVoices();
+    _bubbles.dispose();
     widget.bloc.close();
     widget.onClose?.call();
     super.dispose();
@@ -91,14 +91,16 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
     // 1. كتم الصوت فوراً ومنع أي مؤثرات صوتية أثناء قفل الشاشة أو الخلفية
     SoundService.instance.onAppLifecycleChanged(state);
 
-    final inBackground = state == AppLifecycleState.paused ||
+    final inBackground =
+        state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.hidden;
 
     if (inBackground) {
       // 2. تفعيل البوت فوراً ليلعب بدلاً من اللاعب بدون إيقاف أو تأخير المباراة
       final me = widget.bloc.localSeat;
-      if (!widget.bloc.state.autoSeats.contains(me)) {
+      if (widget.bloc.botsEnabled &&
+          !widget.bloc.state.autoSeats.contains(me)) {
         widget.bloc.add(const AutoPlayToggled(enabled: true));
       }
       widget.onBackground?.call(true);
@@ -114,7 +116,9 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
   }
 
   void _onEmote(Emote e) {
-    SoundService.instance.play(Sfx.click);
+    if (e.seat != widget.bloc.localSeat) {
+      SoundService.instance.playPhrase(e.seat, e.text);
+    }
     _bubbles.value = {..._bubbles.value, e.seat: e.text};
     _bubbleTimers[e.seat]?.cancel();
     _bubbleTimers[e.seat] = Timer(const Duration(milliseconds: 3000), () {
@@ -143,8 +147,7 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
         !s.trick.isComplete &&
         s.phase == GamePhase.playing) {
       sfx.play(Sfx.trick);
-      if (s.lastTrickWinner != null &&
-          Rules.teamOf(s.lastTrickWinner!) == lt) {
+      if (s.lastTrickWinner != null && Rules.teamOf(s.lastTrickWinner!) == lt) {
         sfx.impact();
       }
     }
@@ -154,11 +157,13 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
       sfx.tap();
     }
 
-    final finishedNow = s.phase != p.phase &&
+    final finishedNow =
+        s.phase != p.phase &&
         (s.phase == GamePhase.roundOver || s.phase == GamePhase.gameOver) &&
         s.result != null;
     if (finishedNow) {
-      sfx.play(s.result!.scoringTeam == lt ? Sfx.win : Sfx.lose);
+      final won = s.result!.scoringTeam == lt;
+      sfx.play(won ? Sfx.win : Sfx.lose);
     }
 
     if (p.phase == GamePhase.gameOver && s.phase != GamePhase.gameOver) {
@@ -167,14 +172,14 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
     if (s.phase == GamePhase.gameOver && !_saved && mounted) {
       _saved = true;
       context.read<StatsRepository>().saveResult(
-            roomCode: widget.roomCode,
-            won: s.winnerTeam == lt,
-            scoreUs: s.scores[lt],
-            scoreThem: s.scores[1 - lt],
-            seconds: s.elapsed.inSeconds,
-            rounds: s.roundNumber,
-            playerName: s.names[me],
-          );
+        roomCode: widget.roomCode,
+        won: s.winnerTeam == lt,
+        scoreUs: s.scores[lt],
+        scoreThem: s.scores[1 - lt],
+        seconds: s.elapsed.inSeconds,
+        rounds: s.roundNumber,
+        playerName: s.names[me],
+      );
 
       // اللعب نظيف وبدون أي جوائز أو مراهنات نقاط - لا يتم توزيع أي أرباح للفائز
       try {
@@ -192,10 +197,14 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
         widget.roomCode == null
             ? 'سيتم إنهاء اللعبة الحالية والعودة للقائمة.'
             : (widget.roomStake > 0
-                ? 'تنبيه: الخروج أثناء المباراة يعني خسارة رسم الدخول (${widget.roomStake} نقطة) وسيكمل البوت مكانك.'
-                : 'سيلعب البوت مكانك لتكمل اللعبة بدونك.'),
+                  ? 'تنبيه: الخروج أثناء المباراة يعني خسارة رسم الدخول (${widget.roomStake} نقطة).'
+                  : 'سيتم الخروج من هذه الطاولة.'),
         textAlign: TextAlign.center,
-        style: const TextStyle(color: Colors.white70, fontSize: 13.5, height: 1.5),
+        style: const TextStyle(
+          color: Colors.white70,
+          fontSize: 13.5,
+          height: 1.5,
+        ),
       ),
       actions: [
         GoldButton(
@@ -233,12 +242,30 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
               children: [
                 for (final phrase in kQuickPhrases)
                   ActionChip(
+                    avatar:
+                        SoundService.instance.hasPhrase(
+                          widget.bloc.localSeat,
+                          phrase,
+                        )
+                        ? const Icon(Icons.volume_up_outlined, size: 17)
+                        : null,
                     label: Text(
                       phrase,
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     onPressed: () {
-                      widget.onEmote?.call(phrase);
+                      final seat = widget.bloc.localSeat;
+                      SoundService.instance.playPhrase(
+                        seat,
+                        phrase,
+                        interrupt: true,
+                      );
+                      final send = widget.onEmote;
+                      if (send == null) {
+                        _onEmote(Emote(seat: seat, text: phrase));
+                      } else {
+                        send(phrase);
+                      }
                       Navigator.pop(ctx);
                     },
                   ),
@@ -265,9 +292,7 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
           body: Stack(
             fit: StackFit.expand,
             children: [
-              const Positioned.fill(
-                child: DiwaniyaTableSurface(),
-              ),
+              const Positioned.fill(child: DiwaniyaTableSurface()),
               SafeArea(
                 child: Stack(
                   children: [
@@ -276,7 +301,7 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
                         state: s,
                         me: widget.bloc.localSeat,
                         bubbles: _bubbles,
-                        onEmoteTap: widget.onEmote == null ? null : _showPhrases,
+                        onEmoteTap: _showPhrases,
                         onResync: widget.onResync,
                         roomCode: widget.roomCode,
                       ),
@@ -316,14 +341,10 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
                                 runSpacing: 10,
                                 alignment: WrapAlignment.center,
                                 children: [
-                                  if (widget.onTakeOverHost != null)
-                                    GoldButton(
-                                      label: 'متابعة اللعب كمضيف',
-                                      onPressed: widget.onTakeOverHost!,
-                                    ),
                                   GoldButton(
                                     label: 'خروج',
-                                    onPressed: () => Navigator.of(context).pop(),
+                                    onPressed: () =>
+                                        Navigator.of(context).pop(),
                                   ),
                                 ],
                               ),
@@ -334,7 +355,8 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
                     ),
                     if (widget.roomCode != null)
                       ValueListenableBuilder<bool>(
-                        valueListenable: ConnectivityService.instance.isOnlineNotifier,
+                        valueListenable:
+                            ConnectivityService.instance.isOnlineNotifier,
                         builder: (context, isOnline, _) {
                           if (isOnline) return const SizedBox.shrink();
                           return Positioned(
@@ -372,7 +394,7 @@ class _GamePageState extends State<GamePage> with WidgetsBindingObserver {
                                     SizedBox(width: 8),
                                     Flexible(
                                       child: Text(
-                                        'انقطع الاتصال بالإنترنت... البوت يلعب بدلاً منك لحين عودة الاتصال',
+                                        'انقطع الاتصال بالإنترنت. جارٍ انتظار عودة الاتصال.',
                                         style: TextStyle(
                                           color: Colors.white,
                                           fontSize: 11.5,
@@ -497,8 +519,8 @@ class _GameBody extends StatelessWidget {
                             : PhaseStatusTicker(state: s, me: me),
                       )
                     : (isAuto
-                        ? const AutoPlayBanner(compact: true)
-                        : PhaseStatusTicker(state: s, me: me, compact: true)),
+                          ? const AutoPlayBanner(compact: true)
+                          : PhaseStatusTicker(state: s, me: me, compact: true)),
               ),
 
             // 6. محطة الخصم الأيمن (خارج إطار الطاولة)
@@ -589,10 +611,7 @@ class _GameBody extends StatelessWidget {
                 child: const TrumpPicker(),
               ),
             if (finished)
-              ResultOverlay(
-                key: const ValueKey('result_overlay'),
-                state: s,
-              ),
+              ResultOverlay(key: const ValueKey('result_overlay'), state: s),
           ],
         );
       },

@@ -17,31 +17,14 @@ class AppConfig {
   /// رابط سياسة الخصوصية (مطلوب لمتاجر التطبيقات).
   static const privacyUrl = String.fromEnvironment(
     'PRIVACY_URL',
-    defaultValue: 'https://example.com/privacy',
+    defaultValue:
+        'https://xuptmbpeumjcksiehkcl.supabase.co/functions/v1/privacy',
   );
 
-  /// ───────────────────────────── بوابة ماي فاتورة (MyFatoorah) ─────────────────────────────
-  /// مفتاح الربط (API Token): الصق المفتاح هنا أو مرره عبر --dart-define=MYFATOORAH_TOKEN=...
-  static const myFatoorahToken = String.fromEnvironment(
-    'MYFATOORAH_TOKEN',
-    defaultValue: 'SK_KWT_NOSdOwOWhjRTTarvwG4ADkW7BqAGRw0j8BUiliADzdDVVAUFJZR7HH4nlKbQ3anl',
+  static const version = String.fromEnvironment(
+    'APP_VERSION',
+    defaultValue: '1.0.5',
   );
-
-  /// البيئة: false = تجريبي (Demo) | true = حقيقي (Live/Production)
-  static const myFatoorahIsLive = bool.fromEnvironment(
-    'MYFATOORAH_IS_LIVE',
-    defaultValue: true,
-  );
-
-  /// العملة الرسمية للدفع في ماي فاتورة
-  static const paymentCurrency = 'KWD';
-
-  static bool get isMyFatoorahConfigured =>
-      myFatoorahToken.isNotEmpty &&
-      myFatoorahToken != 'YOUR_MYFATOORAH_API_TOKEN_HERE';
-
-  static const version =
-      String.fromEnvironment('APP_VERSION', defaultValue: '1.2.0');
 
   static bool get isOnlineConfigured =>
       supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
@@ -79,12 +62,11 @@ class GameSettings {
     int? matchMinutes,
     BotDifficulty? botDifficulty,
     int? stakePoints,
-  }) =>
-      GameSettings(
-        targetScore: targetScore ?? this.targetScore,
-        turnSeconds: turnSeconds ?? this.turnSeconds,
-        matchMinutes: matchMinutes ?? this.matchMinutes,
-        botDifficulty: botDifficulty ?? this.botDifficulty,
-        stakePoints: stakePoints ?? this.stakePoints,
-      );
+  }) => GameSettings(
+    targetScore: targetScore ?? this.targetScore,
+    turnSeconds: turnSeconds ?? this.turnSeconds,
+    matchMinutes: matchMinutes ?? this.matchMinutes,
+    botDifficulty: botDifficulty ?? this.botDifficulty,
+    stakePoints: stakePoints ?? this.stakePoints,
+  );
 }

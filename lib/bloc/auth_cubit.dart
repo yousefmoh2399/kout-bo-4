@@ -41,19 +41,26 @@ class AppAuthState extends Equatable {
     bool? busy,
     String? error,
     int? coins,
-  }) =>
-      AppAuthState(
-        status: status ?? this.status,
-        name: name ?? this.name,
-        userId: userId ?? this.userId,
-        isGuest: isGuest ?? this.isGuest,
-        busy: busy ?? this.busy,
-        error: error, // يُمسح تلقائياً إن لم يُمرَّر
-        coins: coins ?? this.coins,
-      );
+  }) => AppAuthState(
+    status: status ?? this.status,
+    name: name ?? this.name,
+    userId: userId ?? this.userId,
+    isGuest: isGuest ?? this.isGuest,
+    busy: busy ?? this.busy,
+    error: error, // يُمسح تلقائياً إن لم يُمرَّر
+    coins: coins ?? this.coins,
+  );
 
   @override
-  List<Object?> get props => [status, name, userId, isGuest, busy, error, coins];
+  List<Object?> get props => [
+    status,
+    name,
+    userId,
+    isGuest,
+    busy,
+    error,
+    coins,
+  ];
 }
 
 /// الدخول: بدون Supabase = اسم محلي فقط. معه = ضيف (anonymous) أو إيميل/باسورد.
@@ -62,6 +69,7 @@ class AuthCubit extends Cubit<AppAuthState> {
 
   final sb.SupabaseClient? _client;
   StreamSubscription<sb.AuthState>? _sub;
+  bool appleRevocationNeedsManual = false;
 
   bool get online => _client != null;
 
@@ -70,13 +78,15 @@ class AuthCubit extends Cubit<AppAuthState> {
     final c = _client;
     if (c == null) {
       final saved = prefs.getString('name');
-      emit(saved == null
-          ? const AppAuthState(status: AuthStatus.signedOut)
-          : AppAuthState(
-              status: AuthStatus.signedIn,
-              name: saved,
-              userId: 'local',
-            ));
+      emit(
+        saved == null
+            ? const AppAuthState(status: AuthStatus.signedOut)
+            : AppAuthState(
+                status: AuthStatus.signedIn,
+                name: saved,
+                userId: 'local',
+              ),
+      );
       return;
     }
     _apply(c.auth.currentSession?.user);
@@ -93,36 +103,28 @@ class AuthCubit extends Cubit<AppAuthState> {
         ? meta
         : (u.email?.split('@').first ?? 'لاعب');
     final isGuest = u.isAnonymous;
-    emit(AppAuthState(
-      status: AuthStatus.signedIn,
-      name: name,
-      userId: u.id,
-      isGuest: isGuest,
-      // كل مستخدم (سواء ضيف أو مسجل) يحصل على 500 نقطة ترحيبية لصكة تجريبية أولى
-      coins: 500,
-    ));
+    emit(
+      AppAuthState(
+        status: AuthStatus.signedIn,
+        name: name,
+        userId: u.id,
+        isGuest: isGuest,
+        // كل مستخدم (سواء ضيف أو مسجل) يحصل على 500 نقطة ترحيبية لصكة تجريبية أولى
+        coins: 500,
+      ),
+    );
 
     // مزامنة فورية للبروفايل مع قاعدة البيانات وجلب الرصيد
     final c = _client;
     if (c != null) {
-      c.rpc('sync_profile', params: {
-        'p_name': name,
-        'p_is_guest': isGuest,
-      }).then((_) {
-        refreshCoins();
-      }).catchError((_) {
-        c.from('profiles').upsert({
-          'id': u.id,
-          'name': name,
-          'is_guest': isGuest,
-          'coins': 500,
-          'updated_at': DateTime.now().toIso8601String(),
-        }).then((_) {
-          refreshCoins();
-        }).catchError((_) {
-          refreshCoins();
-        });
-      });
+      c
+          .rpc('sync_profile', params: {'p_name': name, 'p_is_guest': isGuest})
+          .then((_) {
+            refreshCoins();
+          })
+          .catchError((_) {
+            refreshCoins();
+          });
     }
   }
 
@@ -137,10 +139,14 @@ class AuthCubit extends Cubit<AppAuthState> {
     final uid = state.userId;
     if (c == null || uid == null || uid == 'local') return;
     try {
-      final row = await c.from('profiles').select('coins').eq('id', uid).maybeSingle();
+      final row = await c
+          .from('profiles')
+          .select('coins')
+          .eq('id', uid)
+          .maybeSingle();
       if (row != null && row['coins'] != null) {
         final bal = (row['coins'] as num).toInt();
-        if (!isClosed) emit(state.copyWith(coins: bal));
+        if (!isClosed && state.userId == uid) emit(state.copyWith(coins: bal));
       }
     } catch (_) {}
   }
@@ -157,12 +163,16 @@ class AuthCubit extends Cubit<AppAuthState> {
     final c = _client;
     if (c != null && c.auth.currentUser != null) {
       try {
-        await c.auth.updateUser(sb.UserAttributes(data: {'display_name': clean}));
-        await c.from('profiles').upsert({
-          'id': c.auth.currentUser!.id,
-          'name': clean,
-          'updated_at': DateTime.now().toIso8601String(),
-        });
+        await c.auth.updateUser(
+          sb.UserAttributes(data: {'display_name': clean}),
+        );
+        await c.rpc(
+          'sync_profile',
+          params: {
+            'p_name': clean,
+            'p_is_guest': c.auth.currentUser!.isAnonymous,
+          },
+        );
       } catch (_) {}
     }
     emit(state.copyWith(name: clean));
@@ -181,12 +191,14 @@ class AuthCubit extends Cubit<AppAuthState> {
     final c = _client;
     // إذا لم يكن هناك إنترنت أو Supabase غير مفعل، الدخول فوري في وضع الأوفلاين المحلي
     if (c == null || !ConnectivityService.instance.isOnline) {
-      emit(AppAuthState(
-        status: AuthStatus.signedIn,
-        name: clean,
-        userId: 'local',
-        isGuest: true,
-      ));
+      emit(
+        AppAuthState(
+          status: AuthStatus.signedIn,
+          name: clean,
+          userId: 'local',
+          isGuest: true,
+        ),
+      );
       return;
     }
     try {
@@ -197,12 +209,14 @@ class AuthCubit extends Cubit<AppAuthState> {
       emit(state.copyWith(busy: false));
     } catch (_) {
       // في حالة فشل الاتصال بالشبكة، يتم التحويل تلقائياً لوضع الأوفلاين للعب دون توقف
-      emit(AppAuthState(
-        status: AuthStatus.signedIn,
-        name: clean,
-        userId: 'local',
-        isGuest: true,
-      ));
+      emit(
+        AppAuthState(
+          status: AuthStatus.signedIn,
+          name: clean,
+          userId: 'local',
+          isGuest: true,
+        ),
+      );
     }
   }
 
@@ -217,12 +231,14 @@ class AuthCubit extends Cubit<AppAuthState> {
           : 'لاعب_${Random().nextInt(9000) + 1000}';
     }
     await _saveName(clean);
-    emit(AppAuthState(
-      status: AuthStatus.signedIn,
-      name: clean,
-      userId: 'local',
-      isGuest: true,
-    ));
+    emit(
+      AppAuthState(
+        status: AuthStatus.signedIn,
+        name: clean,
+        userId: 'local',
+        isGuest: true,
+      ),
+    );
   }
 
   Future<void> signUp(String name, String email, String password) async {
@@ -240,7 +256,9 @@ class AuthCubit extends Cubit<AppAuthState> {
         data: {'display_name': name.trim()},
       );
       if (res.session == null) {
-        throw sb.AuthException('تحقق من بريدك الإلكتروني لتأكيد الحساب ثم سجّل الدخول');
+        throw sb.AuthException(
+          'تحقق من بريدك الإلكتروني لتأكيد الحساب ثم سجّل الدخول',
+        );
       }
     });
   }
@@ -248,10 +266,9 @@ class AuthCubit extends Cubit<AppAuthState> {
   Future<void> signIn(String email, String password) async {
     final c = _client;
     if (c == null) return;
-    await _run(() => c.auth.signInWithPassword(
-          email: email.trim(),
-          password: password,
-        ));
+    await _run(
+      () => c.auth.signInWithPassword(email: email.trim(), password: password),
+    );
   }
 
   /// تسجيل الدخول بواسطة Apple (مطابق لسياسات App Store ومتطلبات Apple Review 4.8)
@@ -284,10 +301,12 @@ class AuthCubit extends Cubit<AppAuthState> {
 
         final idToken = credential.identityToken;
         if (idToken == null) {
-          emit(state.copyWith(
-            busy: false,
-            error: 'تعذر استرجاع رمز التحقق من Apple',
-          ));
+          emit(
+            state.copyWith(
+              busy: false,
+              error: 'تعذر استرجاع رمز التحقق من Apple',
+            ),
+          );
           return;
         }
 
@@ -312,18 +331,22 @@ class AuthCubit extends Cubit<AppAuthState> {
       if (e.code == AuthorizationErrorCode.canceled) {
         emit(state.copyWith(busy: false));
       } else {
-        emit(state.copyWith(
-          busy: false,
-          error: 'فشل تسجيل الدخول بواسطة Apple: ${e.message}',
-        ));
+        emit(
+          state.copyWith(
+            busy: false,
+            error: 'فشل تسجيل الدخول بواسطة Apple: ${e.message}',
+          ),
+        );
       }
     } on sb.AuthException catch (e) {
       emit(state.copyWith(busy: false, error: e.message));
     } catch (_) {
-      emit(state.copyWith(
-        busy: false,
-        error: 'تعذر إتمام الدخول بواسطة Apple، حاول مرة أخرى',
-      ));
+      emit(
+        state.copyWith(
+          busy: false,
+          error: 'تعذر إتمام الدخول بواسطة Apple، حاول مرة أخرى',
+        ),
+      );
     }
   }
 
@@ -338,13 +361,14 @@ class AuthCubit extends Cubit<AppAuthState> {
     }
   }
 
-  /// حذف الحساب نهائياً (مطابق لسياسات أبل 5.1.1 v). يرجع true عند النجاح.
+  /// يحذف الحساب ويشير إلى الحاجة لإزالة تفويض Apple يدوياً إذا لزم الأمر.
   Future<bool> deleteAccount() async {
     final c = _client;
     final uid = state.userId;
     final prefs = await SharedPreferences.getInstance();
+    appleRevocationNeedsManual = false;
 
-    // 1. إذا كان المستخدم بدون حساب سحابي (أوفلاين أو محلي)
+    // Local players have no server account.
     if (c == null || uid == null || uid == 'local') {
       await prefs.remove('name');
       emit(const AppAuthState(status: AuthStatus.signedOut));
@@ -354,36 +378,69 @@ class AuthCubit extends Cubit<AppAuthState> {
     emit(state.copyWith(busy: true));
 
     try {
-      // 2. محاولة حذف بيانات المستخدم من الجداول التابعة
-      try {
-        await c.from('profiles').delete().eq('id', uid);
-      } catch (_) {}
-
-      try {
-        await c.from('game_results').delete().eq('user_id', uid);
-      } catch (_) {}
-
-      try {
-        await c.from('transactions').delete().eq('user_id', uid);
-      } catch (_) {}
-
-      // 3. استدعاء دالة RPC delete_account لحذف المستخدم من auth.users
-      try {
+      final user = c.auth.currentUser;
+      final providers = user?.appMetadata['providers'];
+      final usesApple = user?.appMetadata['provider'] == 'apple' ||
+          (providers is List && providers.contains('apple')) ||
+          (user?.identities?.any((identity) => identity.provider == 'apple') ??
+              false);
+      if (usesApple) {
+        String? code;
+        if (!kIsWeb &&
+            (defaultTargetPlatform == TargetPlatform.iOS ||
+                defaultTargetPlatform == TargetPlatform.macOS)) {
+          try {
+            final credential = await SignInWithApple.getAppleIDCredential(
+              scopes: const [],
+            );
+            code = credential.authorizationCode;
+          } on SignInWithAppleAuthorizationException catch (error) {
+            if (error.code == AuthorizationErrorCode.canceled) {
+              emit(state.copyWith(busy: false, error: 'تم إلغاء حذف الحساب'));
+              return false;
+            }
+          } on SignInWithAppleException {
+            // Account deletion remains available if Apple credentials are unavailable.
+          }
+        }
+        final response = await c.functions.invoke(
+          'account-delete',
+          body: {
+            'confirm': true,
+            if (code != null && code.isNotEmpty) 'apple_authorization_code': code,
+          },
+        );
+        final result = response.data;
+        if (result is! Map || result['ok'] != true) {
+          throw StateError('Server did not confirm account deletion');
+        }
+        appleRevocationNeedsManual = result['apple_revocation'] == 'manual';
+      } else {
         await c.rpc('delete_account');
-      } catch (_) {}
-
-      // 4. إنهاء الجلسة ومسح الاسم المخزن محلياً
-      try {
-        await c.auth.signOut();
-      } catch (_) {}
-
-      await prefs.remove('name');
-      emit(const AppAuthState(status: AuthStatus.signedOut));
-      return true;
-    } catch (_) {
-      emit(state.copyWith(busy: false, error: 'تعذر حذف الحساب، حاول مرة أخرى'));
+      }
+    } catch (error) {
+      final mismatch = error is sb.FunctionException &&
+          error.details is Map &&
+          (error.details as Map)['error'] == 'apple_account_mismatch';
+      emit(
+        state.copyWith(
+          busy: false,
+          error: mismatch
+              ? 'أكّد الحذف باستخدام نفس حساب Apple المرتبط باللعبة'
+              : 'تعذر حذف الحساب، حاول مرة أخرى',
+        ),
+      );
       return false;
     }
+
+    try {
+      await c.auth.signOut(scope: sb.SignOutScope.local);
+    } catch (_) {
+      // The account has already been deleted on the server.
+    }
+    await prefs.remove('name');
+    emit(const AppAuthState(status: AuthStatus.signedOut));
+    return true;
   }
 
   Future<void> _run(Future<dynamic> Function() action) async {

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../bloc/auth_cubit.dart';
 import '../../bloc/game_bloc.dart';
@@ -58,8 +59,9 @@ Future<void> showLastTrickDialog(BuildContext context, GameState state) async {
                     state.names[p.player],
                     style: TextStyle(
                       fontSize: 11,
-                      fontWeight:
-                          p.player == winner ? FontWeight.w800 : FontWeight.w600,
+                      fontWeight: p.player == winner
+                          ? FontWeight.w800
+                          : FontWeight.w600,
                       color: p.player == winner
                           ? AppColors.goldLight
                           : Colors.white70,
@@ -151,12 +153,21 @@ class TopControlsPill extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFF133B2B), Color(0xFF091E16), Color(0xFF04100C)],
+                colors: [
+                  Color(0xFF133B2B),
+                  Color(0xFF091E16),
+                  Color(0xFF04100C),
+                ],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-              border: Border.all(color: AppColors.gold.withAlpha(160), width: 1.5),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(26),
+              ),
+              border: Border.all(
+                color: AppColors.gold.withAlpha(160),
+                width: 1.5,
+              ),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withAlpha(220),
@@ -172,247 +183,347 @@ class TopControlsPill extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                  Center(
-                    child: Container(
-                      width: 44,
-                      height: 4.5,
-                      margin: const EdgeInsets.only(bottom: 12),
-                      decoration: BoxDecoration(
-                        color: AppColors.gold.withAlpha(140),
-                        borderRadius: BorderRadius.circular(3),
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 4.5,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: AppColors.gold.withAlpha(140),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
                       ),
                     ),
-                  ),
-                  Row(
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppColors.gold.withAlpha(30),
-                          border: Border.all(color: AppColors.gold, width: 1.2),
-                        ),
-                        child: const Icon(
-                          Icons.hourglass_top_rounded,
-                          color: AppColors.goldLight,
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'تمديد وقت المباراة',
-                              style: TextStyle(
-                                color: AppColors.goldLight,
-                                fontSize: 16.5,
-                                fontWeight: FontWeight.w900,
-                              ),
+                    Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AppColors.gold.withAlpha(30),
+                            border: Border.all(
+                              color: AppColors.gold,
+                              width: 1.2,
                             ),
-                            Text(
-                              'زيادة مؤقت الغرفة ومواصلة اللعب الحماسي',
-                              style: TextStyle(color: Colors.white60, fontSize: 11),
-                            ),
-                          ],
+                          ),
+                          child: const Icon(
+                            Icons.hourglass_top_rounded,
+                            color: AppColors.goldLight,
+                            size: 20,
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        icon: const Icon(Icons.close_rounded, color: Colors.white70),
-                      ),
-                    ],
-                  ),
-                  const Divider(color: Colors.white12, height: 20),
-                  if (isOnline) ...[
-                    // رصيد اللاعب
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.black45,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.gold.withAlpha(60)),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(Icons.account_balance_wallet_outlined, size: 16, color: AppColors.goldLight),
-                              const SizedBox(width: 6),
                               Text(
-                                'رصيدك الحالي: $userCoins نقطة',
+                                'تمديد وقت المباراة',
                                 style: TextStyle(
-                                  color: canAfford ? AppColors.goldLight : AppColors.danger,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12.5,
+                                  color: AppColors.goldLight,
+                                  fontSize: 16.5,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              Text(
+                                'زيادة مؤقت الغرفة ومواصلة اللعب الحماسي',
+                                style: TextStyle(
+                                  color: Colors.white60,
+                                  fontSize: 11,
                                 ),
                               ),
                             ],
                           ),
-                          Text(
-                            'التكلفة: $cost نقطة',
-                            style: const TextStyle(
-                              color: Color(0xFF4BE0A8),
-                              fontWeight: FontWeight.w900,
-                              fontSize: 12.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                  ],
-                  const Text(
-                    'اختر مدة التمديد:',
-                    style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final m in [20, 40, 60])
-                        InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () {
-                            SoundService.instance.tap();
-                            setSheetState(() => selectedMinutes = m);
-                          },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                            decoration: BoxDecoration(
-                              gradient: selectedMinutes == m
-                                  ? const LinearGradient(
-                                      colors: [Color(0xFFF3D270), Color(0xFFD4AF37)],
-                                    )
-                                  : const LinearGradient(
-                                      colors: [Color(0x990C2219), Color(0x9905140F)],
-                                    ),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: selectedMinutes == m ? AppColors.goldLight : Colors.white24,
-                                width: selectedMinutes == m ? 1.4 : 0.9,
-                              ),
-                            ),
-                            child: Text(
-                              '+$m دقيقة (${isOnline ? '${(m ~/ 20) * 500} نقطة' : 'مجاناً'})',
-                              style: TextStyle(
-                                color: selectedMinutes == m ? const Color(0xFF1B1102) : Colors.white,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  if (isOnline && !canAfford) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: AppColors.danger.withAlpha(35),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppColors.danger.withAlpha(120)),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.warning_amber_rounded, color: AppColors.danger, size: 18),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'رصيدك لا يكفي ($userCoins نقطة). تحتاج $cost نقطة لتمديد الوقت.',
-                              style: const TextStyle(color: Colors.white, fontSize: 11.5),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () {
-                              Navigator.pop(ctx);
-                              StorePage.show(context, requiredPoints: cost);
-                            },
-                            child: const Text('اشحن الآن', style: TextStyle(color: AppColors.goldLight, fontWeight: FontWeight.bold)),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                  ],
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 4,
-                        child: GoldButton(
-                          label: 'إلغاء',
-                          outlined: true,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        IconButton(
                           onPressed: () => Navigator.pop(ctx),
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: Colors.white70,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Divider(color: Colors.white12, height: 20),
+                    if (isOnline) ...[
+                      // رصيد اللاعب
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black45,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppColors.gold.withAlpha(60),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.account_balance_wallet_outlined,
+                                  size: 16,
+                                  color: AppColors.goldLight,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'رصيدك الحالي: $userCoins نقطة',
+                                  style: TextStyle(
+                                    color: canAfford
+                                        ? AppColors.goldLight
+                                        : AppColors.danger,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Text(
+                              'التكلفة: $cost نقطة',
+                              style: const TextStyle(
+                                color: Color(0xFF4BE0A8),
+                                fontWeight: FontWeight.w900,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        flex: 7,
-                        child: GoldButton(
-                          label: !canAfford ? 'اشحن النقاط' : 'تأكيد التمديد',
-                          icon: !canAfford ? Icons.monetization_on_rounded : Icons.check_circle_rounded,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          onPressed: !canAfford
-                              ? () {
-                                  Navigator.pop(ctx);
-                                  StorePage.show(context, requiredPoints: cost);
-                                }
-                              : () async {
-                                  Navigator.pop(ctx);
-                                  if (isOnline) {
-                                    authCubit.setCoins(userCoins - cost);
-                                    try {
-                                      final client = Supabase.instance.client;
-                                      await client.rpc('extend_room_time', params: {
-                                        'p_room_code': roomCode,
-                                        'p_minutes': selectedMinutes,
-                                      });
-                                    } catch (_) {
-                                      try {
-                                        final client = Supabase.instance.client;
-                                        final uid = client.auth.currentUser?.id;
-                                        if (uid != null) {
-                                          await client.from('profiles').update({
-                                            'coins': userCoins - cost,
-                                          }).eq('id', uid);
-                                        }
-                                      } catch (_) {}
-                                    }
-                                  }
-                                  if (context.mounted) {
-                                    context.read<GameBloc>().add(MatchTimeExtended(additionalMinutes: selectedMinutes));
-                                    SoundService.instance.play(Sfx.win);
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text('تم تمديد وقت المباراة بنجاح (+ $selectedMinutes دقيقة)! 🎉'),
-                                        backgroundColor: const Color(0xFF1B6B46),
-                                        behavior: SnackBarBehavior.floating,
+                      const SizedBox(height: 14),
+                    ],
+                    const Text(
+                      'اختر مدة التمديد:',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final m in [20, 40, 60])
+                          InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () {
+                              SoundService.instance.tap();
+                              setSheetState(() => selectedMinutes = m);
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                gradient: selectedMinutes == m
+                                    ? const LinearGradient(
+                                        colors: [
+                                          Color(0xFFF3D270),
+                                          Color(0xFFD4AF37),
+                                        ],
+                                      )
+                                    : const LinearGradient(
+                                        colors: [
+                                          Color(0x990C2219),
+                                          Color(0x9905140F),
+                                        ],
                                       ),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: selectedMinutes == m
+                                      ? AppColors.goldLight
+                                      : Colors.white24,
+                                  width: selectedMinutes == m ? 1.4 : 0.9,
+                                ),
+                              ),
+                              child: Text(
+                                '+$m دقيقة (${isOnline ? '${(m ~/ 20) * 500} نقطة' : 'مجاناً'})',
+                                style: TextStyle(
+                                  color: selectedMinutes == m
+                                      ? const Color(0xFF1B1102)
+                                      : Colors.white,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    if (isOnline && !canAfford) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.danger.withAlpha(35),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppColors.danger.withAlpha(120),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.warning_amber_rounded,
+                              color: AppColors.danger,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'رصيدك لا يكفي ($userCoins نقطة). تحتاج $cost نقطة لتمديد الوقت.',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                Navigator.pop(ctx);
+                                StorePage.show(context, requiredPoints: cost);
+                              },
+                              child: const Text(
+                                'اشحن الآن',
+                                style: TextStyle(
+                                  color: AppColors.goldLight,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 4,
+                          child: GoldButton(
+                            label: 'إلغاء',
+                            outlined: true,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            onPressed: () => Navigator.pop(ctx),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 7,
+                          child: GoldButton(
+                            label: !canAfford ? 'اشحن النقاط' : 'تأكيد التمديد',
+                            icon: !canAfford
+                                ? Icons.monetization_on_rounded
+                                : Icons.check_circle_rounded,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            onPressed: !canAfford
+                                ? () {
+                                    Navigator.pop(ctx);
+                                    StorePage.show(
+                                      context,
+                                      requiredPoints: cost,
                                     );
                                   }
-                                },
+                                : () async {
+                                    Navigator.pop(ctx);
+                                    final bloc = context.read<GameBloc>();
+                                    if (isOnline) {
+                                      if (roomCode == null) return;
+                                      final params = {
+                                        'p_room_code': roomCode,
+                                        'p_minutes': selectedMinutes,
+                                        'p_request_id': const Uuid().v4(),
+                                      };
+                                      Future<dynamic> extend() async => Supabase
+                                          .instance
+                                          .client
+                                          .rpc(
+                                            'extend_live_room',
+                                            params: params,
+                                          )
+                                          .timeout(const Duration(seconds: 10));
+                                      try {
+                                        dynamic result;
+                                        try {
+                                          result = await extend();
+                                        } on TimeoutException {
+                                          result = await extend();
+                                        }
+                                        final endsAt = DateTime.parse(
+                                          result['ends_at'] as String,
+                                        );
+                                        if (!bloc.isClosed && !bloc.remote) {
+                                          bloc.add(MatchDeadlineSynced(endsAt));
+                                        }
+                                        await authCubit.refreshCoins();
+                                      } catch (_) {
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                'تعذر تأكيد تمديد الوقت. حدّث الرصيد قبل المحاولة مجدداً.',
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                        await authCubit.refreshCoins();
+                                        return;
+                                      }
+                                    } else {
+                                      bloc.add(
+                                        MatchTimeExtended(
+                                          additionalMinutes: selectedMinutes,
+                                        ),
+                                      );
+                                    }
+                                    if (context.mounted) {
+                                      SoundService.instance.play(Sfx.win);
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'تم تمديد وقت المباراة بنجاح (+ $selectedMinutes دقيقة)! 🎉',
+                                          ),
+                                          backgroundColor: const Color(
+                                            0xFF1B6B46,
+                                          ),
+                                          behavior: SnackBarBehavior.floating,
+                                        ),
+                                      );
+                                    }
+                                  },
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
           );
         },
       ),
     );
   }
 
-  Future<void> _showMoreMenu(BuildContext context, {required bool canRestart}) async {
+  Future<void> _showMoreMenu(
+    BuildContext context, {
+    required bool canRestart,
+  }) async {
     SoundService.instance.play(Sfx.click);
     await showLuxuryDialog<void>(
       context: context,
@@ -492,7 +603,8 @@ class TopControlsPill extends StatelessWidget {
     final canRestart = !bloc.remote && state.phase != GamePhase.idle;
     final btnSize = isPortrait ? 32.0 : 34.0;
     final spacing = isPortrait ? 5.0 : 6.0;
-    final hasSecondary = canRestart || onResync != null || state.lastTrick.isNotEmpty;
+    final hasSecondary =
+        canRestart || onResync != null || state.lastTrick.isNotEmpty;
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -517,7 +629,7 @@ class TopControlsPill extends StatelessWidget {
         ValueListenableBuilder<bool>(
           valueListenable: SoundService.instance.enabled,
           builder: (context, on, _) => _Studio3DButton(
-            tooltip: on ? 'كتم الصوت' : 'تشغيل الصوت',
+            tooltip: on ? 'كتم المؤثرات' : 'تشغيل المؤثرات',
             icon: on ? Icons.volume_up_rounded : Icons.volume_off_rounded,
             size: btnSize,
             topColor: on ? const Color(0xFF2ECC71) : const Color(0xFF566573),
@@ -529,23 +641,58 @@ class TopControlsPill extends StatelessWidget {
             },
           ),
         ),
-        SizedBox(width: spacing),
-
-        // 3. زر البوت (اللعب التلقائي)
-        _Studio3DButton(
-          tooltip: isAuto ? 'إيقاف اللعب التلقائي' : 'تشغيل اللعب التلقائي',
-          icon: Icons.smart_toy_rounded,
-          size: btnSize,
-          topColor: isAuto ? const Color(0xFFF39C12) : const Color(0xFF2E4053),
-          bottomColor:
-              isAuto ? const Color(0xFFD68910) : const Color(0xFF1C2833),
-          lipColor: isAuto ? const Color(0xFF9A6008) : const Color(0xFF11171D),
-          glowColor: isAuto ? AppColors.gold : null,
-          onPressed: () {
-            SoundService.instance.play(Sfx.click);
-            bloc.add(AutoPlayToggled(enabled: !isAuto));
+        const SizedBox(width: 5),
+        ValueListenableBuilder<bool>(
+          valueListenable: SoundService.instance.voices,
+          builder: (context, on, _) {
+            final available = SoundService.instance.voiceAssetsAvailable.value;
+            return _Studio3DButton(
+              tooltip: !available
+                  ? 'تسجيلات الشخصيات غير متوفرة'
+                  : on
+                  ? 'كتم أصوات الشخصيات'
+                  : 'تشغيل أصوات الشخصيات',
+              icon: on && available
+                  ? Icons.record_voice_over_outlined
+                  : Icons.voice_over_off_outlined,
+              size: btnSize,
+              topColor: const Color(0xFF566582),
+              bottomColor: const Color(0xFF303C53),
+              lipColor: const Color(0xFF20283C),
+              onPressed: () {
+                if (available) {
+                  SoundService.instance.setVoices(!on);
+                } else {
+                  showSnack(context, 'التسجيلات غير متوفرة في هذا الإصدار.');
+                }
+              },
+            );
           },
         ),
+        if (bloc.botsEnabled) ...[
+          SizedBox(width: spacing),
+
+          // 3. زر البوت (اللعب التلقائي)
+          _Studio3DButton(
+            tooltip: isAuto ? 'إيقاف اللعب التلقائي' : 'تشغيل اللعب التلقائي',
+            icon: Icons.smart_toy_rounded,
+            size: btnSize,
+            topColor: isAuto
+                ? const Color(0xFFF39C12)
+                : const Color(0xFF2E4053),
+            bottomColor: isAuto
+                ? const Color(0xFFD68910)
+                : const Color(0xFF1C2833),
+            lipColor: isAuto
+                ? const Color(0xFF9A6008)
+                : const Color(0xFF11171D),
+            glowColor: isAuto ? AppColors.gold : null,
+            onPressed: () {
+              SoundService.instance.play(Sfx.click);
+              bloc.add(AutoPlayToggled(enabled: !isAuto));
+            },
+          ),
+        ],
 
         // في الوضع الرأسي: تجميع الخيارات الثانوية في زر خيارات أنيق لتوفير المساحة
         if (isPortrait && hasSecondary) ...[
@@ -809,13 +956,24 @@ class _Studio3DButtonState extends State<_Studio3DButton> {
                 child: Container(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [widget.topColor, widget.bottomColor],
+                      colors: [
+                        Color.lerp(
+                          const Color(0xFF263348),
+                          widget.topColor,
+                          .36,
+                        )!,
+                        Color.lerp(
+                          const Color(0xFF10192A),
+                          widget.bottomColor,
+                          .28,
+                        )!,
+                      ],
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                     ),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                      color: AppColors.gold.withAlpha(140),
+                      color: const Color(0x777A8AA1),
                       width: 1.0,
                     ),
                   ),
@@ -833,7 +991,7 @@ class _Studio3DButtonState extends State<_Studio3DButton> {
                             borderRadius: BorderRadius.circular(6),
                             gradient: LinearGradient(
                               colors: [
-                                Colors.white.withAlpha(85),
+                                Colors.white.withAlpha(30),
                                 Colors.white.withAlpha(0),
                               ],
                               begin: Alignment.topCenter,
@@ -923,12 +1081,14 @@ class ScoreAndContractHud extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = state;
     final lt = Rules.teamOf(me);
-    final inContract = s.bidder != null &&
+    final inContract =
+        s.bidder != null &&
         (s.phase == GamePhase.chooseTrump ||
             s.phase == GamePhase.playing ||
             s.phase == GamePhase.roundOver ||
             s.phase == GamePhase.gameOver);
-    final showTricks = s.phase == GamePhase.playing ||
+    final showTricks =
+        s.phase == GamePhase.playing ||
         s.phase == GamePhase.roundOver ||
         s.phase == GamePhase.gameOver;
 
@@ -961,10 +1121,7 @@ class ScoreAndContractHud extends StatelessWidget {
                   blurRadius: 8,
                   offset: Offset(0, 3),
                 ),
-                BoxShadow(
-                  color: AppColors.gold.withAlpha(45),
-                  blurRadius: 8,
-                ),
+                BoxShadow(color: AppColors.gold.withAlpha(45), blurRadius: 8),
               ],
             ),
             child: Row(
@@ -1252,7 +1409,9 @@ class PhaseStatusTicker extends StatelessWidget {
             vertical: compact ? 4 : 3.5,
           ),
           decoration: BoxDecoration(
-            color: isMe ? AppColors.gold.withAlpha(240) : const Color(0xEE08261B),
+            color: isMe
+                ? AppColors.gold.withAlpha(240)
+                : const Color(0xEE08261B),
             borderRadius: BorderRadius.circular(compact ? 12 : 14),
             border: Border.all(
               color: isMe
@@ -1513,11 +1672,7 @@ class ChatBubble extends StatelessWidget {
 
 /// ساعة مدة اللعبة (تتجمد عند نهايتها).
 class ElapsedClock extends StatefulWidget {
-  const ElapsedClock({
-    super.key,
-    required this.state,
-    this.compact = false,
-  });
+  const ElapsedClock({super.key, required this.state, this.compact = false});
 
   final GameState state;
   final bool compact;
@@ -1608,12 +1763,14 @@ class _RoundHistoryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final bidderIsUs = result.bidderTeam == localTeam;
     final bidderLabel = bidderIsUs ? 'فريقنا' : 'الخصم';
-    final bidLabel =
-        result.forced ? 'ملزوم (${result.bid})' : 'طلب ${result.bid}';
+    final bidLabel = result.forced
+        ? 'ملزوم (${result.bid})'
+        : 'طلب ${result.bid}';
     final statusLabel = result.success ? 'نجح' : 'انكسر';
     final usScored = result.scoringTeam == localTeam;
-    final ptsColor =
-        usScored ? const Color(0xFF4BE0A8) : const Color(0xFFFF7A6B);
+    final ptsColor = usScored
+        ? const Color(0xFF4BE0A8)
+        : const Color(0xFFFF7A6B);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),

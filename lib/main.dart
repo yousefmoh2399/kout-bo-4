@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -13,6 +14,7 @@ import 'core/connectivity_service.dart';
 import 'core/crash.dart';
 import 'core/sound.dart';
 import 'core/theme.dart';
+import 'data/apple_iap_service.dart';
 import 'data/stats_repository.dart';
 import 'ui/auth_page.dart';
 import 'ui/home_page.dart';
@@ -48,6 +50,13 @@ Future<void> main() async {
         client = Supabase.instance.client;
       } catch (_) {}
     }
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.iOS &&
+        client != null) {
+      final payments = AppleIapService(client: client);
+      AppleIapService.instance = payments;
+      unawaited(payments.initialize());
+    }
     await SoundService.instance.init();
     await ConnectivityService.instance.init();
     runApp(KoutBoApp(client: client));
@@ -77,7 +86,9 @@ class _KoutBoAppState extends State<KoutBoApp> with WidgetsBindingObserver {
         CardImageService.precacheDeck(context);
       }
     });
-    _connSub = ConnectivityService.instance.onConnectivityChanged.listen((isOnline) {
+    _connSub = ConnectivityService.instance.onConnectivityChanged.listen((
+      isOnline,
+    ) {
       if (!mounted) return;
       _messengerKey.currentState?.removeCurrentSnackBar();
       if (!isOnline) {
@@ -85,12 +96,18 @@ class _KoutBoAppState extends State<KoutBoApp> with WidgetsBindingObserver {
           SnackBar(
             backgroundColor: const Color(0xFF92400E),
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             duration: const Duration(seconds: 4),
             content: const Row(
               children: [
-                Icon(Icons.wifi_off_rounded, color: Color(0xFFFDE68A), size: 22),
+                Icon(
+                  Icons.wifi_off_rounded,
+                  color: Color(0xFFFDE68A),
+                  size: 22,
+                ),
                 SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -111,7 +128,9 @@ class _KoutBoAppState extends State<KoutBoApp> with WidgetsBindingObserver {
           SnackBar(
             backgroundColor: const Color(0xFF065F46),
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             duration: const Duration(seconds: 3),
             content: const Row(

@@ -33,15 +33,17 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     this.remote = false,
     this.turnSeconds = 0,
     this.matchMinutes = 0,
+    this.initialMatchEndsAt,
     this.targetScore = 101,
+    this.botsEnabled = true,
     this.botDifficulty = BotDifficulty.normal,
     List<String>? names,
     this.botDelay = const Duration(milliseconds: 800),
     this.trickDelay = const Duration(milliseconds: 1450),
-  })  : humanSeats = humanSeats ?? {localSeat},
-        names = names ?? const ['أنت', 'خصم ١', 'شريكك', 'خصم ٢'],
-        _rng = random ?? Random(),
-        super(const GameState()) {
+  }) : humanSeats = humanSeats ?? {localSeat},
+       names = names ?? const ['أنت', 'خصم ١', 'شريكك', 'خصم ٢'],
+       _rng = random ?? Random(),
+       super(const GameState()) {
     on<GameStarted>(_onStarted);
     on<BidPlaced>(_onBid);
     on<TrumpChosen>(_onTrump);
@@ -52,6 +54,17 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     on<AutoPlayToggled>(_onAutoPlayToggled);
     on<MatchTimedOut>(_onMatchTimedOut);
     on<MatchTimeExtended>(_onMatchTimeExtended);
+    on<MatchDeadlineSynced>((event, emit) {
+      final stateNow = state;
+      if (remote ||
+          stateNow.phase == GamePhase.idle ||
+          stateNow.phase == GamePhase.gameOver ||
+          event.endsAt == stateNow.matchEndsAt) {
+        return;
+      }
+      _scheduleMatchEnd(event.endsAt);
+      emit(stateNow.copyWith(matchEndsAt: event.endsAt));
+    });
     on<HostMigrated>(_onHostMigrated);
     on<StateReceived>((e, emit) => emit(e.state));
   }
@@ -61,7 +74,9 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   bool remote;
   final int turnSeconds;
   final int matchMinutes;
+  final DateTime? initialMatchEndsAt;
   final int targetScore;
+  final bool botsEnabled;
   final BotDifficulty botDifficulty;
   final List<String> names;
   final Duration botDelay;
@@ -141,18 +156,19 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     _matchTimer?.cancel();
     final now = DateTime.now();
     final matchEnd =
-        matchMinutes > 0 ? now.add(Duration(minutes: matchMinutes)) : null;
-    if (matchEnd != null) {
-      _matchTimer = Timer(Duration(minutes: matchMinutes), () {
-        if (!isClosed) add(const MatchTimedOut());
-      });
-    }
-    emit(_stamp(_newRound(
-      scores: const [0, 0],
-      roundNumber: 1,
-      dealer: _rng.nextInt(4),
-      startedAt: now,
-    ).copyWith(matchEndsAt: matchEnd)));
+        initialMatchEndsAt ??
+        (matchMinutes > 0 ? now.add(Duration(minutes: matchMinutes)) : null);
+    if (matchEnd != null) _scheduleMatchEnd(matchEnd);
+    emit(
+      _stamp(
+        _newRound(
+          scores: const [0, 0],
+          roundNumber: 1,
+          dealer: _rng.nextInt(4),
+          startedAt: now,
+        ).copyWith(matchEndsAt: matchEnd),
+      ),
+    );
     await _runBots(emit);
   }
 
@@ -174,12 +190,14 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     _turnTimer?.cancel();
     _matchTimer?.cancel();
     final winner = state.scores[0] >= state.scores[1] ? 0 : 1;
-    emit(state.copyWith(
-      phase: GamePhase.gameOver,
-      winnerTeam: winner,
-      endedAt: DateTime.now(),
-      turnEndsAt: null,
-    ));
+    emit(
+      state.copyWith(
+        phase: GamePhase.gameOver,
+        winnerTeam: winner,
+        endedAt: DateTime.now(),
+        turnEndsAt: null,
+      ),
+    );
   }
 
   void _onMatchTimedOut(MatchTimedOut event, Emitter<GameState> emit) {
@@ -191,10 +209,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     _endByMatchTimeout(emit);
   }
 
-  void _onMatchTimeExtended(
-    MatchTimeExtended event,
-    Emitter<GameState> emit,
-  ) {
+  void _onMatchTimeExtended(MatchTimeExtended event, Emitter<GameState> emit) {
     if (remote) {
       sendAction?.call(event);
       return;
@@ -206,15 +221,16 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         : now;
     final newEnd = base.add(Duration(minutes: event.additionalMinutes));
 
-    _matchTimer?.cancel();
-    final remaining = newEnd.difference(now);
-    if (remaining > Duration.zero) {
-      _matchTimer = Timer(remaining, () {
-        if (!isClosed) add(const MatchTimedOut());
-      });
-    }
-
+    _scheduleMatchEnd(newEnd);
     emit(_stamp(state.copyWith(matchEndsAt: newEnd)));
+  }
+
+  void _scheduleMatchEnd(DateTime end) {
+    _matchTimer?.cancel();
+    final remaining = end.difference(DateTime.now());
+    _matchTimer = Timer(remaining.isNegative ? Duration.zero : remaining, () {
+      if (!isClosed) add(const MatchTimedOut());
+    });
   }
 
   Future<void> _onNextRound(
@@ -231,14 +247,18 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       _endByMatchTimeout(emit);
       return;
     }
-    emit(_stamp(_newRound(
-      scores: state.scores,
-      roundNumber: state.roundNumber + 1,
-      dealer: (state.dealer + 1) % 4,
-      startedAt: state.startedAt,
-      matchEndsAt: matchEnd,
-      roundHistory: state.roundHistory,
-    )));
+    emit(
+      _stamp(
+        _newRound(
+          scores: state.scores,
+          roundNumber: state.roundNumber + 1,
+          dealer: (state.dealer + 1) % 4,
+          startedAt: state.startedAt,
+          matchEndsAt: matchEnd,
+          roundHistory: state.roundHistory,
+        ),
+      ),
+    );
     await _runBots(emit);
   }
 
@@ -303,11 +323,12 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     if (remote) return;
     final s = state;
     if (s.turnEndsAt != event.deadline || s.actor != event.seat) return;
+    if (!botsEnabled) {
+      emit(s.copyWith(turnEndsAt: null));
+      return;
+    }
     _autoSeats.add(event.seat);
-    emit(s.copyWith(
-      turnEndsAt: null,
-      autoSeats: Set.unmodifiable(_autoSeats),
-    ));
+    emit(s.copyWith(turnEndsAt: null, autoSeats: Set.unmodifiable(_autoSeats)));
     await _runBots(emit);
   }
 
@@ -325,6 +346,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     AutoPlayToggled event,
     Emitter<GameState> emit,
   ) async {
+    if (!botsEnabled) return;
     if (remote) {
       sendAction?.call(event);
       return;
@@ -333,10 +355,12 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     if (!humanSeats.contains(seat)) return;
     if (event.enabled) {
       _autoSeats.add(seat);
-      emit(state.copyWith(
-        autoSeats: Set.unmodifiable(_autoSeats),
-        turnEndsAt: state.actor == seat ? null : state.turnEndsAt,
-      ));
+      emit(
+        state.copyWith(
+          autoSeats: Set.unmodifiable(_autoSeats),
+          turnEndsAt: state.actor == seat ? null : state.turnEndsAt,
+        ),
+      );
       if (state.actor == seat) {
         await _runBots(emit);
       }
@@ -349,6 +373,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   // ───────────────────── حلقة اللاعبين الآليين ─────────────────────
 
   Future<void> _runBots(Emitter<GameState> emit) async {
+    if (!botsEnabled) return;
     final epoch = _epoch;
     bool cancelled() => emit.isDone || epoch != _epoch;
 
@@ -495,7 +520,8 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     hands[player].remove(card);
 
     final isLead = s.trick.plays.isEmpty;
-    final forced = isLead &&
+    final forced =
+        isLead &&
         card.isJoker &&
         !Rules.canLeadJoker(
           card: card,

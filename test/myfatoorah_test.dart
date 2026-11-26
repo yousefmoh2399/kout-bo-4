@@ -1,116 +1,93 @@
-import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:test_build_game/bloc/auth_cubit.dart';
 import 'package:test_build_game/core/theme.dart';
 import 'package:test_build_game/data/myfatoorah_service.dart';
 import 'package:test_build_game/ui/store_page.dart';
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
-  group('MyFatoorahService', () {
-    test('createPaymentInvoice parses response accurately', () async {
-      final mockClient = MockClient((request) async {
-        if (request.url.path.endsWith('/v2/ExecutePayment')) {
-          return http.Response(
-            jsonEncode({
-              'IsSuccess': true,
-              'Message': 'Invoice created successfully',
-              'Data': {
-                'InvoiceId': 987654,
-                'PaymentURL': 'https://demo.myfatoorah.com/En/KWT/PayInvoice/Checkout?invoiceKey=test123',
-              },
-            }),
-            200,
-          );
-        }
-        return http.Response('{"IsSuccess": false}', 400);
-      });
-
-      final service = MyFatoorahService(client: mockClient);
-      final res = await service.createPaymentInvoice(
-        kwdAmount: 1.750,
-        customerName: 'يوسف',
-        userId: 'user-123',
-        packageId: 'com.koutbo4.coins_5000',
+  test(
+    'creates checkout using only the catalog product and platform',
+    () async {
+      final service = MyFatoorahService(
+        invoke: (body) async {
+          expect(body, {
+            'action': 'mf_create',
+            'product_id': 'coins_500',
+            'method': 'all',
+            'platform': 'web',
+          });
+          return {
+            'ok': true,
+            'payment_id': 'payment-123',
+            'url': 'https://demo.myfatoorah.com/checkout',
+          };
+        },
       );
+      final checkout = await service.createInvoice('coins_500', 'web');
+      expect(checkout.id, 'payment-123');
+      expect(checkout.url.host, 'demo.myfatoorah.com');
+    },
+  );
 
-      expect(res.isSuccess, isTrue);
-      expect(res.invoiceId, '987654');
-      expect(res.paymentUrl, contains('invoiceKey=test123'));
-    });
-
-    test('checkPaymentStatus returns paid status', () async {
-      final mockClient = MockClient((request) async {
-        if (request.url.path.endsWith('/v2/GetPaymentStatus')) {
-          return http.Response(
-            jsonEncode({
-              'IsSuccess': true,
-              'Data': {
-                'InvoiceId': 987654,
-                'InvoiceStatus': 'Paid',
-                'InvoiceValue': 1.750,
-                'InvoiceTransactions': [
-                  {
-                    'PaymentGateway': 'KNET',
-                    'TransactionStatus': 'Succss',
-                  },
-                ],
-              },
-            }),
-            200,
-          );
-        }
-        return http.Response('{"IsSuccess": false}', 400);
-      });
-
-      final service = MyFatoorahService(client: mockClient);
-      final status = await service.checkPaymentStatus('987654');
-      expect(status.isPaid, isTrue);
-      expect(status.invoiceStatus, 'Paid');
-      expect(status.paymentGateway, 'KNET');
-    });
+  test('refuses an invalid checkout URL', () async {
+    final service = MyFatoorahService(
+      invoke: (_) async => {
+        'ok': true,
+        'payment_id': 'payment-123',
+        'url': 'http://demo.myfatoorah.com/checkout',
+      },
+    );
+    await expectLater(
+      service.createInvoice('coins_500', 'web'),
+      throwsFormatException,
+    );
   });
 
-  group('StorePage layout', () {
-    testWidgets('renders all KWD packages and balance cleanly', (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  test('reads only the server settlement state', () async {
+    final service = MyFatoorahService(
+      invoke: (body) async {
+        expect(body, {'action': 'mf_status', 'payment_id': 'payment-123'});
+        return {'ok': true, 'status': 'pending'};
+      },
+    );
+    expect(await service.status('payment-123'), 'pending');
+  });
 
-      await tester.pumpWidget(
-        BlocProvider<AuthCubit>(
-          create: (_) => AuthCubit(null),
-          child: MaterialApp(
-            theme: AppTheme.dark,
-            home: const Directionality(
-              textDirection: TextDirection.rtl,
-              child: StorePage(),
-            ),
+  testWidgets('iOS store has no external payment or placeholder prices', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.physicalSize = const Size(320, 660);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      BlocProvider<AuthCubit>(
+        create: (_) => AuthCubit(null),
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: const Directionality(
+            textDirection: TextDirection.rtl,
+            child: StorePage(),
           ),
         ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-
-      expect(find.byType(StorePage), findsOneWidget);
-      expect(find.text('متجر النقاط'), findsOneWidget);
-      expect(find.text('0.500 د.ك'), findsOneWidget);
-      expect(find.text('1.000 د.ك'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('5.000 د.ك'), 150);
-      expect(find.text('5.000 د.ك'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('15.000 د.ك'), 150);
-      expect(find.text('15.000 د.ك'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('50.000 د.ك'), 200);
-      expect(find.text('50.000 د.ك'), findsOneWidget);
-
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump();
-    });
+      ),
+    );
+    await tester.pump();
+    expect(find.text('متجر النقاط'), findsOneWidget);
+    expect(find.textContaining('App Store'), findsOneWidget);
+    expect(find.textContaining('ماي فاتورة'), findsNothing);
+    expect(find.text('0.500 د.ك'), findsNothing);
+    final buttons = tester.widgetList<ElevatedButton>(
+      find.byType(ElevatedButton),
+    );
+    expect(buttons, isNotEmpty);
+    expect(buttons.every((button) => button.onPressed == null), isTrue);
+    expect(tester.takeException(), isNull);
+    debugDefaultTargetPlatformOverride = null;
   });
 }

@@ -28,267 +28,133 @@ class Diwaniya3DTablePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
+    final depth = min(h * .105, isLandscape ? 26.0 : 19.0);
+    final top = Rect.fromLTRB(w * .025, 5, w * .975, h - depth - 13);
+    if (top.isEmpty) return;
 
-    // أبعاد وهندسة الطاولة ثلاثية الأبعاد
-    final apronH = isLandscape ? 28.0 : 22.0;
-    final shadowH = isLandscape ? 16.0 : 12.0;
-    final padX = isLandscape ? 12.0 : 8.0;
-    final topY = isLandscape ? 8.0 : 6.0;
-    final bottomY = h - apronH - shadowH;
-    final taper = isLandscape ? 0.055 : 0.065; // نسبة الميل المنظوري (Trapezoid)
-
-    // نقاط السطح العلوي
-    final tl = Offset(padX + w * taper, topY);
-    final tr = Offset(w - padX - w * taper, topY);
-    final br = Offset(w - padX, bottomY);
-    final bl = Offset(padX, bottomY);
-
-    // 1. ظل الطاولة على الأرضية (Floor Drop Shadow) يعطي إحساساً بارتفاع الطاولة وتجسيمها
-    final shadowPath = Path()
-      ..moveTo(bl.dx - 6, bottomY + apronH * 0.3)
-      ..lineTo(br.dx + 6, bottomY + apronH * 0.3)
-      ..lineTo(br.dx + 12, bottomY + apronH + shadowH)
-      ..lineTo(bl.dx - 12, bottomY + apronH + shadowH)
-      ..close();
-
-    final shadowPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          Colors.black.withAlpha(165),
-          Colors.black.withAlpha(0),
-        ],
-      ).createShader(Rect.fromLTWH(0, bottomY, w, apronH + shadowH))
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8.0);
-    canvas.drawPath(shadowPath, shadowPaint);
-
-    // 2. الواجهة الأمامية الخشبية للطاولة (3D Front Apron / Skirt) لإظهار سماكة وعمق الطاولة
-    final apronBl = Offset(bl.dx, bottomY + apronH);
-    final apronBr = Offset(br.dx, bottomY + apronH);
-
-    final apronPath = Path()
-      ..moveTo(bl.dx, bl.dy)
-      ..lineTo(br.dx, br.dy)
-      ..lineTo(apronBr.dx, apronBr.dy)
-      ..lineTo(apronBl.dx, apronBl.dy)
-      ..close();
-
-    final apronShader = LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: const [
-        Color(0xFF4A2814), // خشب ماهوجني مصقول في الأعلى
-        Color(0xFF2C160B), // خشب جوز كلاسيكي داكن
-        Color(0xFF160A04), // ظل سفلي عميق للواجهة
-      ],
-      stops: const [0.0, 0.45, 1.0],
-    ).createShader(Rect.fromLTWH(bl.dx, bottomY, br.dx - bl.dx, apronH));
-    canvas.drawPath(apronPath, Paint()..shader = apronShader);
-
-    // خط حفر ذهبي أفقي مذهب (Brass Inlay) على الواجهة الأمامية
-    final goldInlayY = bottomY + apronH * 0.46;
-    final goldInlayPaint = Paint()
-      ..shader = const LinearGradient(
-        colors: [
-          Colors.transparent,
-          Color(0xFFD4AF37),
-          Color(0xFFFFF2A1),
-          Color(0xFFD4AF37),
-          Colors.transparent,
-        ],
-        stops: [0.0, 0.12, 0.5, 0.88, 1.0],
-      ).createShader(Rect.fromLTWH(bl.dx, goldInlayY, br.dx - bl.dx, 1.4))
-      ..strokeWidth = 1.2
-      ..style = PaintingStyle.stroke;
-    canvas.drawLine(
-      Offset(bl.dx + 14, goldInlayY),
-      Offset(br.dx - 14, goldInlayY),
-      goldInlayPaint,
-    );
-
-    // شطفة الحافة السفلية للواجهة
-    final apronBottomBevel = Paint()
-      ..color = const Color(0xFF0F0603)
-      ..strokeWidth = 2.0
-      ..style = PaintingStyle.stroke;
-    canvas.drawLine(apronBl, apronBr, apronBottomBevel);
-
-    // 3. الجوانب ثلاثية الأبعاد (Side Chamfers / Facets)
-    // الجانب الأيسر
-    final leftSidePath = Path()
-      ..moveTo(tl.dx, tl.dy)
-      ..lineTo(bl.dx, bl.dy)
-      ..lineTo(apronBl.dx, apronBl.dy)
-      ..lineTo(tl.dx, tl.dy)
-      ..close();
-    final leftSidePaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topRight,
-        end: Alignment.bottomLeft,
-        colors: [Color(0xFF381B0D), Color(0xFF1E0E06)],
-      ).createShader(leftSidePath.getBounds());
-    canvas.drawPath(leftSidePath, leftSidePaint);
-
-    // الجانب الأيمن (مظلل بشكل أعمق للواقعية)
-    final rightSidePath = Path()
-      ..moveTo(tr.dx, tr.dy)
-      ..lineTo(br.dx, br.dy)
-      ..lineTo(apronBr.dx, apronBr.dy)
-      ..lineTo(tr.dx, tr.dy)
-      ..close();
-    final rightSidePaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFF281207), Color(0xFF120803)],
-      ).createShader(rightSidePath.getBounds());
-    canvas.drawPath(rightSidePath, rightSidePaint);
-
-    // 4. إطار الخشب العلوي المصقول (Outer Wood Rail Rim)
-    final topSurfacePath = Path()
-      ..moveTo(tl.dx, tl.dy)
-      ..lineTo(tr.dx, tr.dy)
-      ..lineTo(br.dx, br.dy)
-      ..lineTo(bl.dx, bl.dy)
-      ..close();
-
-    final woodRimShader = LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: const [
-        Color(0xFF3E2212),
-        Color(0xFF24130A),
-        Color(0xFF331B0E),
-      ],
-    ).createShader(topSurfacePath.getBounds());
-    canvas.drawPath(topSurfacePath, Paint()..shader = woodRimShader);
-
-    // الإطار الذهبي المحيط بالسطح
-    final goldRimPaint = Paint()
-      ..color = isWinnerActive
-          ? AppColors.goldLight
-          : AppColors.gold.withAlpha(160)
-      ..strokeWidth = isWinnerActive ? 2.2 : 1.3
-      ..style = PaintingStyle.stroke;
-    canvas.drawPath(topSurfacePath, goldRimPaint);
-
-    // شطفة ذهبية براقة (Specular Gold Highlight) على الحافة الفاصلة بين السطح والواجهة
-    final frontRimSpecular = Paint()
-      ..shader = const LinearGradient(
-        colors: [
-          Colors.transparent,
-          Color(0xFFFFEE99),
-          Color(0xFFFFD700),
-          Color(0xFFFFEE99),
-          Colors.transparent,
-        ],
-        stops: [0.0, 0.12, 0.5, 0.88, 1.0],
-      ).createShader(Rect.fromLTWH(bl.dx, bottomY - 1, br.dx - bl.dx, 2.5))
-      ..strokeWidth = 2.0
-      ..style = PaintingStyle.stroke;
-    canvas.drawLine(bl, br, frontRimSpecular);
-
-    // 5. الجوخ الزمردي الكازينو الفاخر (Inner Casino Emerald Felt)
-    const feltInset = 9.0;
-    final feltTl = Offset(tl.dx + feltInset * 0.9, tl.dy + feltInset * 0.8);
-    final feltTr = Offset(tr.dx - feltInset * 0.9, tr.dy + feltInset * 0.8);
-    final feltBr = Offset(br.dx - feltInset, br.dy - feltInset * 0.8);
-    final feltBl = Offset(bl.dx + feltInset, bl.dy - feltInset * 0.8);
-
-    final feltPath = Path()
-      ..moveTo(feltTl.dx, feltTl.dy)
-      ..lineTo(feltTr.dx, feltTr.dy)
-      ..lineTo(feltBr.dx, feltBr.dy)
-      ..lineTo(feltBl.dx, feltBl.dy)
-      ..close();
-
-    final feltBounds = feltPath.getBounds();
-    final feltShader = RadialGradient(
-      center: const Alignment(0.0, -0.06),
-      radius: 0.96,
-      colors: const [
-        Color(0xFF106044), // زمردي كازينو حيوي ومضيء في المركز
-        Color(0xFF093E2B), // زمردي مخملي فاخر
-        Color(0xFF042116), // أطراف الجوخ العميقة
-      ],
-      stops: const [0.0, 0.58, 1.0],
-    ).createShader(feltBounds);
-
-    canvas.drawPath(feltPath, Paint()..shader = feltShader);
-
-    // ظل داخلي تحت حافة الخشب لإبراز العمق ثلاثي الأبعاد
-    final feltInnerShadow = Paint()
-      ..color = Colors.black.withAlpha(85)
-      ..strokeWidth = 3.0
-      ..style = PaintingStyle.stroke;
-    canvas.drawPath(feltPath, feltInnerShadow);
-
-    // 6. خياطة ذهبية ملكية مزدوجة داخل الجوخ (Double Arabesque Stitching)
-    const stitchInset = 4.5;
-    final stitchPath = Path()
-      ..moveTo(feltTl.dx + stitchInset * 0.9, feltTl.dy + stitchInset * 0.8)
-      ..lineTo(feltTr.dx - stitchInset * 0.9, feltTr.dy + stitchInset * 0.8)
-      ..lineTo(feltBr.dx - stitchInset, feltBr.dy - stitchInset * 0.8)
-      ..lineTo(feltBl.dx + stitchInset, feltBl.dy - stitchInset * 0.8)
-      ..close();
-
-    final stitchPaint = Paint()
-      ..color = AppColors.gold.withAlpha(45)
-      ..strokeWidth = 1.0
-      ..style = PaintingStyle.stroke;
-    canvas.drawPath(stitchPath, stitchPaint);
-
-    // 7. النجمة الثمانية والزخرفة الإسلامية المركزية المائلة بالمنظور ثلاثي الأبعاد
-    final cx = feltBounds.center.dx;
-    final cy = feltBounds.center.dy;
-    final minFeltDim = min(feltBounds.width, feltBounds.height);
-    final r = minFeltDim * (isLandscape ? 0.22 : 0.25);
-
-    final starPaint = Paint()
-      ..color = AppColors.gold.withAlpha(28)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1;
-
-    final filigreePaint = Paint()
-      ..color = AppColors.goldLight.withAlpha(20)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.8;
-
-    for (var k = 0; k < 2; k++) {
-      canvas.save();
-      canvas.translate(cx, cy);
-      canvas.rotate(k * pi / 4);
-      canvas.scale(1.0, 0.84); // ضغط ثلاثي الأبعاد ليطابق ميل المنظور
-      canvas.drawRect(
-        Rect.fromCenter(center: Offset.zero, width: r, height: r),
-        starPaint,
+    Path rail(Rect oval) => Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          oval,
+          Radius.elliptical(oval.width * .31, oval.height * .38),
+        ),
       );
-      canvas.restore();
-    }
 
-    final ovalR1 = Rect.fromCenter(
-      center: Offset(cx, cy),
-      width: r * 1.64,
-      height: r * 1.64 * 0.84,
+    final shadow = rail(top.shift(Offset(0, depth + 6)));
+    canvas.drawPath(
+      shadow,
+      Paint()
+        ..color = const Color(0xCB000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 13),
     );
-    canvas.drawOval(ovalR1, filigreePaint);
-    final ovalR2 = Rect.fromCenter(
-      center: Offset(cx, cy),
-      width: r * 1.16,
-      height: r * 1.16 * 0.84,
-    );
-    canvas.drawOval(ovalR2, starPaint);
 
-    final petalPaint = Paint()
-      ..color = AppColors.gold.withAlpha(22)
-      ..style = PaintingStyle.fill;
-    for (var i = 0; i < 8; i++) {
-      final angle = i * pi / 4;
-      final px = cx + cos(angle) * (r * 0.45);
-      final py = cy + sin(angle) * (r * 0.45 * 0.84);
-      canvas.drawCircle(Offset(px, py), 1.8, petalPaint);
+    final base = rail(top.shift(Offset(0, depth)));
+    canvas.drawPath(
+      base,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF633526), Color(0xFF352019), Color(0xFF130D14)],
+          stops: [0, .53, 1],
+        ).createShader(top.shift(Offset(0, depth))),
+    );
+    canvas.drawPath(
+      base,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..color = const Color(0xFF1F1515)
+        ..strokeWidth = 2,
+    );
+
+    final rim = rail(top);
+    canvas.drawPath(
+      rim,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFFE2AC78),
+            Color(0xFF96613E),
+            Color(0xFF432620),
+            Color(0xFF936340),
+          ],
+          stops: [0, .28, .72, 1],
+        ).createShader(top),
+    );
+    canvas.save();
+    canvas.clipPath(rim);
+    final grain = Paint()
+      ..color = const Color(0x23901E08)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .7;
+    for (double y = top.top + 3; y < top.bottom; y += 3.5) {
+      final grainLine = Path()
+        ..moveTo(top.left, y)
+        ..cubicTo(w * .38, y - 7, w * .67, y + 9, top.right, y - 4);
+      canvas.drawPath(grainLine, grain);
     }
+    canvas.restore();
+
+    final inset = min(12.0, w * .055);
+    final brass = rail(top.deflate(inset * .68));
+    canvas.drawPath(
+      brass,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..shader = const LinearGradient(
+          colors: [Color(0xFFFFD6A7), Color(0xFFAC784D), Color(0xFFECC199)],
+        ).createShader(top),
+    );
+
+    final felt = top.deflate(inset);
+    final feltPath = rail(felt);
+    canvas.drawPath(
+      feltPath,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-.42, -.57),
+          radius: 1.15,
+          colors: [
+            isWinnerActive ? const Color(0xFF355E78) : const Color(0xFF264D69),
+            const Color(0xFF142D47),
+            const Color(0xFF0A182B),
+          ],
+          stops: const [0, .62, 1],
+        ).createShader(felt),
+    );
+    canvas.drawPath(
+      feltPath,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..color = const Color(0xBB10121C),
+    );
+
+    canvas.save();
+    canvas.clipPath(feltPath);
+    final thread = Paint()
+      ..strokeWidth = .55
+      ..color = const Color(0x124C92BE);
+    for (double y = felt.top; y <= felt.bottom; y += 3.5) {
+      canvas.drawLine(Offset(felt.left, y), Offset(felt.right, y + 8), thread);
+    }
+    final decoration = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = const Color(0x348BBDDD);
+    canvas.drawPath(rail(felt.deflate(7)), decoration);
+    final center = Offset(felt.center.dx, felt.center.dy + 3);
+    final stamp = Rect.fromCenter(
+      center: center,
+      width: min(felt.width, felt.height) * .38,
+      height: min(felt.width, felt.height) * .24,
+    );
+    canvas.drawOval(stamp, decoration);
+    canvas.drawOval(stamp.inflate(4), decoration);
+    canvas.restore();
   }
 
   @override
@@ -301,11 +167,7 @@ class Diwaniya3DTablePainter extends CustomPainter {
 // 2. ساحة اللعب الوسطية ثلاثية الأبعاد (TrickArena)
 // ============================================================================
 class TrickArena extends StatelessWidget {
-  const TrickArena({
-    super.key,
-    required this.state,
-    required this.me,
-  });
+  const TrickArena({super.key, required this.state, required this.me});
 
   final GameState state;
   final int me;
@@ -381,13 +243,17 @@ class TrickArena extends StatelessWidget {
         final maxH = constraints.maxHeight;
         final maxW = constraints.maxWidth;
         final isLandscape = maxW > maxH * 1.15;
-        final arenaH = (maxH * 0.99).clamp(160.0, 460.0);
+        if (maxW < 72 || maxH < 72) return const SizedBox.shrink();
+        final arenaH = min(maxH * 0.99, 460.0);
         final arenaW = isLandscape
-            ? min(maxW * 0.98, arenaH * 2.25).clamp(280.0, 680.0)
-            : (maxW * 0.98).clamp(210.0, 480.0);
+            ? min(maxW * 0.98, min(arenaH * 2.25, 680.0))
+            : min(maxW * 0.98, 480.0);
+        final motionDuration = MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 280);
         final cardW = isLandscape
-            ? (arenaH * 0.215).clamp(40.0, 56.0)
-            : min(arenaH * 0.24, arenaW * 0.21).clamp(48.0, 72.0);
+            ? (arenaH * 0.22).clamp(26.0, 56.0)
+            : min(arenaH * 0.24, arenaW * 0.24).clamp(24.0, 72.0);
         final cardH = cardW * 1.44;
 
         final winnerRel = winner == null ? null : _rel(winner);
@@ -420,7 +286,7 @@ class TrickArena extends StatelessWidget {
                                   s.phase == GamePhase.bidding))
                             AnimatedAlign(
                               key: const ValueKey('turn_spotlight'),
-                              duration: const Duration(milliseconds: 280),
+                              duration: motionDuration,
                               curve: Curves.easeOutCubic,
                               alignment: _cardAlignment(
                                 _rel(s.actor!),
@@ -478,12 +344,16 @@ class TrickArena extends StatelessWidget {
                                 parent: anim,
                                 curve: Curves.easeOutBack,
                               ),
-                              child: FadeTransition(opacity: anim, child: child),
+                              child: FadeTransition(
+                                opacity: anim,
+                                child: child,
+                              ),
                             ),
                             child: s.trump != null
                                 ? Container(
                                     key: ValueKey(
-                                        'trump_${s.trump}_${s.roundNumber}'),
+                                      'trump_${s.trump}_${s.roundNumber}',
+                                    ),
                                     width: isLandscape ? 40 : 46,
                                     height: isLandscape ? 40 : 46,
                                     decoration: BoxDecoration(
@@ -556,8 +426,10 @@ class TrickArena extends StatelessWidget {
                     key: ValueKey('slot_${p.card}-${p.player}'),
                     builder: (_) {
                       final rel = _rel(p.player);
-                      final align =
-                          _cardAlignment(rel, isLandscape: isLandscape);
+                      final align = _cardAlignment(
+                        rel,
+                        isLandscape: isLandscape,
+                      );
                       final seatOffset = _alignmentOffset(
                         align,
                         arenaW - 14,
@@ -647,10 +519,7 @@ class _DealDeckBurstState extends State<_DealDeckBurst>
         decoration: BoxDecoration(
           color: light ? const Color(0xFFF3ECE0) : const Color(0xFFDAD0BE),
           borderRadius: BorderRadius.circular(_deckW * 0.13),
-          border: Border.all(
-            color: Colors.black.withAlpha(55),
-            width: 0.7,
-          ),
+          border: Border.all(color: Colors.black.withAlpha(55), width: 0.7),
           boxShadow: shadow
               ? [
                   BoxShadow(
@@ -759,7 +628,8 @@ class _DealDeckBurstState extends State<_DealDeckBurst>
                       gradient: RadialGradient(
                         colors: [
                           AppColors.gold.withAlpha(
-                              ((1.0 - v) * 62).round().clamp(0, 80)),
+                            ((1.0 - v) * 62).round().clamp(0, 80),
+                          ),
                           Colors.transparent,
                         ],
                       ),
@@ -777,8 +647,8 @@ class _DealDeckBurstState extends State<_DealDeckBurst>
                                 : (s.isEven ? _edgeLight : _edgeDark),
                           )
                         : (s == 0
-                            ? _edgeBase
-                            : (s.isEven ? _edgeLight : _edgeDark)),
+                              ? _edgeBase
+                              : (s.isEven ? _edgeLight : _edgeDark)),
                   ),
                 if (deckRemaining > 0)
                   Transform.translate(
@@ -788,7 +658,9 @@ class _DealDeckBurstState extends State<_DealDeckBurst>
                     ),
                     child: deckFadeScale < 0.99
                         ? Transform.scale(
-                            scale: deckFadeScale, child: _deckBack)
+                            scale: deckFadeScale,
+                            child: _deckBack,
+                          )
                         : _deckBack,
                   ),
                 for (var order = 0; order < 4; order++)
@@ -827,10 +699,7 @@ class _DealDeckBurstState extends State<_DealDeckBurst>
       offset: Offset(target.dx * t, target.dy * t - arc),
       child: Transform.scale(
         scale: (1.0 - 0.22 * t) * popScale,
-        child: Transform.rotate(
-          angle: spin * t,
-          child: _flyingBack,
-        ),
+        child: Transform.rotate(angle: spin * t, child: _flyingBack),
       ),
     );
   }
@@ -854,8 +723,9 @@ class _TrickWinnerBadge extends StatelessWidget {
         builder: (context, t, child) {
           if (t < 0.25) return const SizedBox.shrink();
           final local = ((t - 0.25) / 0.75).clamp(0.0, 1.0);
-          final pop =
-              Curves.easeOutBack.transform((local * 2.4).clamp(0.0, 1.0));
+          final pop = Curves.easeOutBack.transform(
+            (local * 2.4).clamp(0.0, 1.0),
+          );
           final fade = local < 0.72
               ? 1.0
               : (1.0 - (local - 0.72) / 0.28).clamp(0.0, 1.0);
@@ -930,10 +800,13 @@ class _PlayedCardState extends State<_PlayedCard>
   static const _restAngle = [0.0, 0.09, -0.04, -0.09];
 
   late final AnimationController _enter = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 280))
-    ..forward();
+    vsync: this,
+    duration: const Duration(milliseconds: 280),
+  )..forward();
   late final AnimationController _sweep = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 520));
+    vsync: this,
+    duration: const Duration(milliseconds: 520),
+  );
   Timer? _sweepTimer;
 
   @override
@@ -970,10 +843,12 @@ class _PlayedCardState extends State<_PlayedCard>
       builder: (context, child) {
         final t = Curves.easeOutCubic.transform(_enter.value);
         final swRaw = _sweep.value;
-        final gatherT =
-            Curves.easeOutCubic.transform((swRaw / 0.42).clamp(0.0, 1.0));
-        final flyOutT = Curves.easeInCubic
-            .transform(((swRaw - 0.36) / 0.64).clamp(0.0, 1.0));
+        final gatherT = Curves.easeOutCubic.transform(
+          (swRaw / 0.42).clamp(0.0, 1.0),
+        );
+        final flyOutT = Curves.easeInCubic.transform(
+          ((swRaw - 0.36) / 0.64).clamp(0.0, 1.0),
+        );
 
         final o = _from[widget.rel];
         final stackFan = Offset(
@@ -981,9 +856,10 @@ class _PlayedCardState extends State<_PlayedCard>
           (widget.rel - 1.5) * 1.5,
         );
 
-        var dx = o.dx * (1 - t) +
-            (-widget.seatOffset.dx + stackFan.dx) * gatherT;
-        var dy = o.dy * (1 - t) -
+        var dx =
+            o.dx * (1 - t) + (-widget.seatOffset.dx + stackFan.dx) * gatherT;
+        var dy =
+            o.dy * (1 - t) -
             sin(t * pi) * 18 +
             (-widget.seatOffset.dy + stackFan.dy) * gatherT;
 
@@ -994,13 +870,16 @@ class _PlayedCardState extends State<_PlayedCard>
         }
 
         final enterScale = 1.18 - 0.18 * t;
-        final winnerPop =
-            widget.isWinner ? (1.0 + 0.08 * sin(_enter.value * pi)) : 1.0;
+        final winnerPop = widget.isWinner
+            ? (1.0 + 0.08 * sin(_enter.value * pi))
+            : 1.0;
         final sweepScale = flyOutT < 0.78
             ? (1.0 - 0.50 * flyOutT)
             : (0.61 - 0.46 * ((flyOutT - 0.78) / 0.22)).clamp(0.14, 1.0);
-        final tiltX = (1 - t) * 0.36 + 0.08 * t; // ميل ثلاثي الأبعاد دائم على سطح الطاولة
-        final gatherAngle = _restAngle[widget.rel] * (1 - gatherT) +
+        final tiltX =
+            (1 - t) * 0.36 + 0.08 * t; // ميل ثلاثي الأبعاد دائم على سطح الطاولة
+        final gatherAngle =
+            _restAngle[widget.rel] * (1 - gatherT) +
             (widget.rel - 1.5) * 0.05 * gatherT;
         final sweepOpacity = flyOutT < 0.82
             ? 1.0
@@ -1053,8 +932,9 @@ class _TeamTrickStack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final visible = min(count, 4);
-    final accent =
-        isOurTeam ? const Color(0xFF34C992) : const Color(0xFFE06D44);
+    final accent = isOurTeam
+        ? const Color(0xFF34C992)
+        : const Color(0xFFE06D44);
     return GestureDetector(
       onTap: onTap,
       child: Row(
@@ -1101,11 +981,7 @@ class _TeamTrickStack extends StatelessWidget {
 // 7. نافذة مصغرة لآخر أكلة
 // ============================================================================
 class MiniLastTrickBox extends StatelessWidget {
-  const MiniLastTrickBox({
-    super.key,
-    required this.state,
-    required this.me,
-  });
+  const MiniLastTrickBox({super.key, required this.state, required this.me});
 
   final GameState state;
   final int me;
@@ -1140,13 +1016,13 @@ class MiniLastTrickBox extends StatelessWidget {
         decoration: BoxDecoration(
           color: const Color(0xF207241A),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: AppColors.gold.withAlpha(160),
-            width: 1.2,
-          ),
+          border: Border.all(color: AppColors.gold.withAlpha(160), width: 1.2),
           boxShadow: [
             const BoxShadow(
-                color: Colors.black54, blurRadius: 8, offset: Offset(0, 2)),
+              color: Colors.black54,
+              blurRadius: 8,
+              offset: Offset(0, 2),
+            ),
             BoxShadow(color: AppColors.gold.withAlpha(45), blurRadius: 6),
           ],
         ),

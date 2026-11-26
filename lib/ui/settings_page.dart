@@ -17,12 +17,15 @@ import 'widgets.dart';
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
 
+  static const practicePreference = 'pref_practice_bots';
+
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
 class _SettingsPageState extends State<SettingsPage> {
   Future<PlayerStats?>? _statsFuture;
+  bool _practiceBots = false;
   bool _fastAnimations = false;
   bool _confirmExit = true;
   int _tab = 0; // 0: الصوت، 1: أسلوب اللعب، 2: حول اللعبة
@@ -38,6 +41,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!mounted) return;
     setState(() {
       _statsFuture = context.read<StatsRepository>().summary();
+      _practiceBots = prefs.getBool(SettingsPage.practicePreference) ?? false;
       _fastAnimations = prefs.getBool('pref_fast_animations') ?? false;
       _confirmExit = prefs.getBool('pref_confirm_exit') ?? true;
     });
@@ -114,20 +118,36 @@ class _SettingsPageState extends State<SettingsPage> {
           style: FilledButton.styleFrom(
             backgroundColor: AppColors.danger,
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
           ),
           onPressed: () => Navigator.pop(context, true),
-          child: const Text('نعم، احذف', style: TextStyle(fontWeight: FontWeight.bold)),
+          child: const Text(
+            'نعم، احذف',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
         ),
       ],
     );
-    if (ok != true) return;
+    if (ok != true || !context.mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
     final done = await cubit.deleteAccount();
+    if (done && cubit.appleRevocationNeedsManual && messenger?.mounted == true) {
+      messenger?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'اتحذف حساب اللعبة. لإزالة تفويض Apple، افتح إعدادات Apple ID ثم تسجيل الدخول باستخدام Apple واختر كوت بو ٤.',
+          ),
+          duration: Duration(seconds: 10),
+        ),
+      );
+    }
     if (!context.mounted) return;
     if (done) {
       Navigator.of(context).popUntil((r) => r.isFirst);
     } else {
-      showSnack(context, 'تعذر حذف الحساب، حاول لاحقاً');
+      showSnack(context, cubit.state.error ?? 'تعذر حذف الحساب، حاول لاحقاً');
     }
   }
 
@@ -156,16 +176,25 @@ class _SettingsPageState extends State<SettingsPage> {
                           Navigator.pop(context);
                         },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
                           decoration: BoxDecoration(
                             color: const Color(0xC0041B12),
                             borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: AppColors.gold.withAlpha(100)),
+                            border: Border.all(
+                              color: AppColors.gold.withAlpha(100),
+                            ),
                           ),
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.arrow_back_ios_new_rounded, size: 15, color: AppColors.goldLight),
+                              Icon(
+                                Icons.arrow_back_ios_new_rounded,
+                                size: 15,
+                                color: AppColors.goldLight,
+                              ),
                               SizedBox(width: 4),
                               Text(
                                 'رجوع',
@@ -193,7 +222,10 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.black.withAlpha(80),
                         borderRadius: BorderRadius.circular(14),
@@ -201,7 +233,11 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                       child: Text(
                         'v${AppConfig.version}',
-                        style: const TextStyle(fontSize: 11, color: Colors.white60, fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Colors.white60,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ],
@@ -213,7 +249,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final isWide = constraints.maxWidth >= 600;
-                    final profilePanel = _buildProfileSidebar(authState, canDelete);
+                    final profilePanel = _buildProfileSidebar(
+                      authState,
+                      canDelete,
+                    );
                     final tabsPanel = _buildTabbedSettings(expandBody: isWide);
 
                     if (isWide) {
@@ -273,7 +312,11 @@ class _SettingsPageState extends State<SettingsPage> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: const LinearGradient(
-                      colors: [AppColors.goldLight, AppColors.gold, AppColors.goldDark],
+                      colors: [
+                        AppColors.goldLight,
+                        AppColors.gold,
+                        AppColors.goldDark,
+                      ],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -281,7 +324,9 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   alignment: Alignment.center,
                   child: Text(
-                    authState.name.isEmpty ? '?' : authState.name.characters.first,
+                    authState.name.isEmpty
+                        ? '?'
+                        : authState.name.characters.first,
                     style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w900,
@@ -301,7 +346,10 @@ class _SettingsPageState extends State<SettingsPage> {
                               authState.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                              ),
                             ),
                           ),
                           InkWell(
@@ -309,14 +357,23 @@ class _SettingsPageState extends State<SettingsPage> {
                             onTap: () => _editName(context, authState.name),
                             child: const Padding(
                               padding: EdgeInsets.all(4),
-                              child: Icon(Icons.edit_rounded, size: 16, color: AppColors.gold),
+                              child: Icon(
+                                Icons.edit_rounded,
+                                size: 16,
+                                color: AppColors.gold,
+                              ),
                             ),
                           ),
                         ],
                       ),
                       Text(
-                        authState.isGuest ? 'حساب ضيف (محلي)' : 'حساب مسجل بالبريد',
-                        style: const TextStyle(fontSize: 10.5, color: Colors.white60),
+                        authState.isGuest
+                            ? 'حساب ضيف (محلي)'
+                            : 'حساب مسجل بالبريد',
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          color: Colors.white60,
+                        ),
                       ),
                     ],
                   ),
@@ -342,17 +399,41 @@ class _SettingsPageState extends State<SettingsPage> {
                   children: [
                     Row(
                       children: [
-                        Expanded(child: _statBox('المباريات', '$games', AppColors.goldLight)),
+                        Expanded(
+                          child: _statBox(
+                            'المباريات',
+                            '$games',
+                            AppColors.goldLight,
+                          ),
+                        ),
                         const SizedBox(width: 8),
-                        Expanded(child: _statBox('الانتصارات', '$wins', const Color(0xFF48BB78))),
+                        Expanded(
+                          child: _statBox(
+                            'الانتصارات',
+                            '$wins',
+                            const Color(0xFF48BB78),
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        Expanded(child: _statBox('الهزائم', '$losses', const Color(0xFFFC8181))),
+                        Expanded(
+                          child: _statBox(
+                            'الهزائم',
+                            '$losses',
+                            const Color(0xFFFC8181),
+                          ),
+                        ),
                         const SizedBox(width: 8),
-                        Expanded(child: _statBox('نسبة الفوز', '$winRate%', AppColors.gold)),
+                        Expanded(
+                          child: _statBox(
+                            'نسبة الفوز',
+                            '$winRate%',
+                            AppColors.gold,
+                          ),
+                        ),
                       ],
                     ),
                   ],
@@ -365,8 +446,18 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 Expanded(
                   child: TextButton.icon(
-                    icon: const Icon(Icons.history_rounded, size: 15, color: AppColors.gold),
-                    label: const Text('السجل', style: TextStyle(color: AppColors.goldLight, fontSize: 11.5)),
+                    icon: const Icon(
+                      Icons.history_rounded,
+                      size: 15,
+                      color: AppColors.gold,
+                    ),
+                    label: const Text(
+                      'السجل',
+                      style: TextStyle(
+                        color: AppColors.goldLight,
+                        fontSize: 11.5,
+                      ),
+                    ),
                     onPressed: () {
                       SoundService.instance.play(Sfx.click);
                       showMatchHistorySheet(context);
@@ -376,8 +467,18 @@ class _SettingsPageState extends State<SettingsPage> {
                 Container(width: 1, height: 18, color: Colors.white12),
                 Expanded(
                   child: TextButton.icon(
-                    icon: const Icon(Icons.emoji_events_rounded, size: 15, color: AppColors.gold),
-                    label: const Text('المتصدرون', style: TextStyle(color: AppColors.goldLight, fontSize: 11.5)),
+                    icon: const Icon(
+                      Icons.emoji_events_rounded,
+                      size: 15,
+                      color: AppColors.gold,
+                    ),
+                    label: const Text(
+                      'المتصدرون',
+                      style: TextStyle(
+                        color: AppColors.goldLight,
+                        fontSize: 11.5,
+                      ),
+                    ),
                     onPressed: () {
                       SoundService.instance.play(Sfx.click);
                       showLeaderboardSheet(context);
@@ -404,13 +505,23 @@ class _SettingsPageState extends State<SettingsPage> {
               Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.danger.withAlpha(80), width: 1.0),
+                  border: Border.all(
+                    color: AppColors.danger.withAlpha(80),
+                    width: 1.0,
+                  ),
                 ),
                 child: TextButton.icon(
                   style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
                   ),
-                  icon: const Icon(Icons.delete_forever_rounded, size: 17, color: AppColors.danger),
+                  icon: const Icon(
+                    Icons.delete_forever_rounded,
+                    size: 17,
+                    color: AppColors.danger,
+                  ),
                   label: const Text(
                     'حذف الحساب نهائياً',
                     style: TextStyle(
@@ -439,9 +550,20 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
       child: Column(
         children: [
-          Text(value, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: color, height: 1.1)),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w900,
+              color: color,
+              height: 1.1,
+            ),
+          ),
           const SizedBox(height: 2),
-          Text(label, style: const TextStyle(fontSize: 10, color: Colors.white60)),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 10, color: Colors.white60),
+          ),
         ],
       ),
     );
@@ -481,9 +603,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
           // محتوى التبويب المختار
           if (expandBody)
-            Expanded(
-              child: SingleChildScrollView(child: tabContent),
-            )
+            Expanded(child: SingleChildScrollView(child: tabContent))
           else
             tabContent,
         ],
@@ -504,7 +624,9 @@ class _SettingsPageState extends State<SettingsPage> {
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
             gradient: active
-                ? const LinearGradient(colors: [AppColors.goldLight, AppColors.gold])
+                ? const LinearGradient(
+                    colors: [AppColors.goldLight, AppColors.gold],
+                  )
                 : null,
             borderRadius: BorderRadius.circular(10),
           ),
@@ -541,12 +663,40 @@ class _SettingsPageState extends State<SettingsPage> {
       key: const ValueKey('tab_audio'),
       children: [
         ValueListenableBuilder<bool>(
+          valueListenable: SoundService.instance.voices,
+          builder: (context, enabled, _) => SwitchListTile(
+            secondary: const Icon(
+              Icons.record_voice_over_outlined,
+              color: AppColors.gold,
+            ),
+            title: const Text('أصوات الشخصيات'),
+            subtitle: Text(
+              SoundService.instance.voiceAssetsAvailable.value
+                  ? 'تشغيل التسجيلات مع الرسائل الجاهزة'
+                  : 'التسجيلات غير متوفرة في هذا الإصدار',
+            ),
+            value: enabled,
+            onChanged: SoundService.instance.voiceAssetsAvailable.value
+                ? SoundService.instance.setVoices
+                : null,
+          ),
+        ),
+        ValueListenableBuilder<bool>(
           valueListenable: SoundService.instance.enabled,
           builder: (context, on, _) => SwitchListTile(
             dense: true,
-            secondary: const Icon(Icons.music_note_rounded, color: AppColors.gold),
-            title: const Text('المؤثرات الصوتية', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-            subtitle: const Text('أصوات رمي الورق، التوزيع، والفوز', style: TextStyle(fontSize: 11)),
+            secondary: const Icon(
+              Icons.music_note_rounded,
+              color: AppColors.gold,
+            ),
+            title: const Text(
+              'المؤثرات الصوتية',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+            ),
+            subtitle: const Text(
+              'أصوات رمي الورق، التوزيع، والفوز',
+              style: TextStyle(fontSize: 11),
+            ),
             value: on,
             activeThumbColor: AppColors.gold,
             onChanged: (val) {
@@ -562,7 +712,11 @@ class _SettingsPageState extends State<SettingsPage> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             child: Row(
               children: [
-                const Icon(Icons.volume_down_rounded, color: Colors.white70, size: 20),
+                const Icon(
+                  Icons.volume_down_rounded,
+                  color: Colors.white70,
+                  size: 20,
+                ),
                 Expanded(
                   child: Slider(
                     value: vol,
@@ -576,7 +730,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 Text(
                   '${(vol * 100).round()}%',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12.5,
+                  ),
                 ),
               ],
             ),
@@ -587,9 +744,18 @@ class _SettingsPageState extends State<SettingsPage> {
           valueListenable: SoundService.instance.turnAlert,
           builder: (context, alert, _) => SwitchListTile(
             dense: true,
-            secondary: const Icon(Icons.notifications_active_rounded, color: AppColors.gold),
-            title: const Text('تنبيه حلول دورك', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-            subtitle: const Text('رنين ناعم عند بدء دورك باللعب', style: TextStyle(fontSize: 11)),
+            secondary: const Icon(
+              Icons.notifications_active_rounded,
+              color: AppColors.gold,
+            ),
+            title: const Text(
+              'تنبيه حلول دورك',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+            ),
+            subtitle: const Text(
+              'رنين ناعم عند بدء دورك باللعب',
+              style: TextStyle(fontSize: 11),
+            ),
             value: alert,
             activeThumbColor: AppColors.gold,
             onChanged: (val) {
@@ -603,9 +769,18 @@ class _SettingsPageState extends State<SettingsPage> {
           valueListenable: SoundService.instance.haptics,
           builder: (context, on, _) => SwitchListTile(
             dense: true,
-            secondary: const Icon(Icons.vibration_rounded, color: AppColors.gold),
-            title: const Text('الاهتزاز اللمسي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-            subtitle: const Text('نبضات لمسية خفيفة مع أفعال اللعب', style: TextStyle(fontSize: 11)),
+            secondary: const Icon(
+              Icons.vibration_rounded,
+              color: AppColors.gold,
+            ),
+            title: const Text(
+              'الاهتزاز اللمسي',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+            ),
+            subtitle: const Text(
+              'نبضات لمسية خفيفة مع أفعال اللعب',
+              style: TextStyle(fontSize: 11),
+            ),
             value: on,
             activeThumbColor: AppColors.gold,
             onChanged: (val) {
@@ -623,10 +798,30 @@ class _SettingsPageState extends State<SettingsPage> {
       key: const ValueKey('tab_gameplay'),
       children: [
         SwitchListTile(
+          secondary: const Icon(
+            Icons.smart_toy_outlined,
+            color: AppColors.gold,
+          ),
+          title: const Text('تدريب مع الكمبيوتر'),
+          subtitle: const Text('يفتح طاولة فردية للتدريب'),
+          value: _practiceBots,
+          onChanged: (value) async {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setBool(SettingsPage.practicePreference, value);
+            if (mounted) setState(() => _practiceBots = value);
+          },
+        ),
+        SwitchListTile(
           dense: true,
           secondary: const Icon(Icons.speed_rounded, color: AppColors.gold),
-          title: const Text('تسريع حركات الورق', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-          subtitle: const Text('تقليل زمن الرسوم المتحركة لوتيرة أسرع', style: TextStyle(fontSize: 11)),
+          title: const Text(
+            'تسريع حركات الورق',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+          ),
+          subtitle: const Text(
+            'تقليل زمن الرسوم المتحركة لوتيرة أسرع',
+            style: TextStyle(fontSize: 11),
+          ),
           value: _fastAnimations,
           activeThumbColor: AppColors.gold,
           onChanged: _setFastAnimations,
@@ -634,9 +829,18 @@ class _SettingsPageState extends State<SettingsPage> {
         const Divider(height: 1, color: Colors.white12),
         SwitchListTile(
           dense: true,
-          secondary: const Icon(Icons.exit_to_app_rounded, color: AppColors.gold),
-          title: const Text('تأكيد الخروج أثناء اللعب', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-          subtitle: const Text('إظهار رسالة تأكيد لتفادي الخروج بالخطأ', style: TextStyle(fontSize: 11)),
+          secondary: const Icon(
+            Icons.exit_to_app_rounded,
+            color: AppColors.gold,
+          ),
+          title: const Text(
+            'تأكيد الخروج أثناء اللعب',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+          ),
+          subtitle: const Text(
+            'إظهار رسالة تأكيد لتفادي الخروج بالخطأ',
+            style: TextStyle(fontSize: 11),
+          ),
           value: _confirmExit,
           activeThumbColor: AppColors.gold,
           onChanged: _setConfirmExit,
@@ -652,8 +856,15 @@ class _SettingsPageState extends State<SettingsPage> {
         ListTile(
           dense: true,
           leading: const Icon(Icons.menu_book_rounded, color: AppColors.gold),
-          title: const Text('شرح طريقة وقوانين كوت بو ٤', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold)),
-          trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Colors.white54),
+          title: const Text(
+            'شرح طريقة وقوانين كوت بو ٤',
+            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
+          ),
+          trailing: const Icon(
+            Icons.arrow_forward_ios_rounded,
+            size: 14,
+            color: Colors.white54,
+          ),
           onTap: () {
             SoundService.instance.play(Sfx.click);
             Navigator.push(context, appRoute<void>(const RulesPage()));
@@ -663,8 +874,15 @@ class _SettingsPageState extends State<SettingsPage> {
         ListTile(
           dense: true,
           leading: const Icon(Icons.share_rounded, color: AppColors.gold),
-          title: const Text('شارك اللعبة مع أصحابك', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold)),
-          trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Colors.white54),
+          title: const Text(
+            'شارك اللعبة مع أصحابك',
+            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
+          ),
+          trailing: const Icon(
+            Icons.arrow_forward_ios_rounded,
+            size: 14,
+            color: Colors.white54,
+          ),
           onTap: () {
             SoundService.instance.play(Sfx.click);
             final box = context.findRenderObject() as RenderBox?;
@@ -681,9 +899,19 @@ class _SettingsPageState extends State<SettingsPage> {
           const Divider(height: 1, color: Colors.white12),
           ListTile(
             dense: true,
-            leading: const Icon(Icons.privacy_tip_outlined, color: AppColors.gold),
-            title: const Text('سياسة الخصوصية', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold)),
-            trailing: const Icon(Icons.open_in_new_rounded, size: 16, color: Colors.white54),
+            leading: const Icon(
+              Icons.privacy_tip_outlined,
+              color: AppColors.gold,
+            ),
+            title: const Text(
+              'سياسة الخصوصية',
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
+            ),
+            trailing: const Icon(
+              Icons.open_in_new_rounded,
+              size: 16,
+              color: Colors.white54,
+            ),
             onTap: () => launchUrl(
               Uri.parse(AppConfig.privacyUrl),
               mode: LaunchMode.externalApplication,
@@ -694,8 +922,14 @@ class _SettingsPageState extends State<SettingsPage> {
         ListTile(
           dense: true,
           leading: const Icon(Icons.verified_rounded, color: AppColors.gold),
-          title: const Text('إصدار اللعبة', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold)),
-          subtitle: Text('كوت بو ٤ • v${AppConfig.version}', style: const TextStyle(fontSize: 11)),
+          title: const Text(
+            'إصدار اللعبة',
+            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
+          ),
+          subtitle: Text(
+            'كوت بو ٤ • v${AppConfig.version}',
+            style: const TextStyle(fontSize: 11),
+          ),
         ),
       ],
     );

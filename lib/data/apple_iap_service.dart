@@ -1,7 +1,9 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_storekit/store_kit_2_wrappers.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'myfatoorah_service.dart' show invokePayment;
 
 /// معرفات باقات الشراء داخل التطبيق لمتجر أبل (StoreKit)
 class AppleIapProducts {
@@ -48,6 +50,7 @@ class ApplePurchaseResult {
     this.productId,
     this.transactionId,
     this.newBalance,
+    this.pending = false,
   });
 
   final bool isSuccess;
@@ -55,239 +58,215 @@ class ApplePurchaseResult {
   final String? productId;
   final String? transactionId;
   final int? newBalance;
+  final bool pending;
 }
 
-/// خدمة Apple In-App Purchase الرسمية (StoreKit)
 class AppleIapService {
-  AppleIapService({InAppPurchase? iap, SupabaseClient? supabaseClient})
-      : _iap = iap ?? InAppPurchase.instance,
-        _supabase = supabaseClient;
+  AppleIapService({required SupabaseClient client}) : _db = client;
 
-  static AppleIapService instance = AppleIapService();
-
-  final InAppPurchase _iap;
-  final SupabaseClient? _supabase;
-
-  SupabaseClient get _db => _supabase ?? Supabase.instance.client;
-
-  StreamSubscription<List<PurchaseDetails>>? _subscription;
+  static AppleIapService? instance;
+  final SupabaseClient _db;
+  final InAppPurchase _iap = InAppPurchase.instance;
   final Map<String, ProductDetails> _products = {};
-  bool _isAvailable = false;
-  bool _isInitialized = false;
+  final Set<String> _verifying = {};
+  final Set<String> _pendingProducts = {};
+  Future<void>? _initializing;
+  StreamSubscription<List<PurchaseDetails>>? _subscription;
+  bool _purchaseInProgress = false;
 
-  /// المستمع لأحداث نجاح الشحن داخل الواجهة
   void Function(ApplePurchaseResult)? onPurchaseCompleted;
 
-  bool get isAvailable => _isAvailable;
-  bool get isInitialized => _isInitialized;
+  bool get purchaseInProgress => _purchaseInProgress;
+  bool canBuy(String id) =>
+      !_purchaseInProgress && !_pendingProducts.contains(id);
   Map<String, ProductDetails> get products => Map.unmodifiable(_products);
 
-  /// تهيئة الاتصال بـ StoreKit وجلب تفاصيل المنتجات والأسعار المعتمدة
-  Future<bool> initialize() async {
-    if (_isInitialized) return _isAvailable;
+  Future<void> initialize() => _initializing ??= _initialize();
 
-    try {
-      _isAvailable = await _iap.isAvailable();
-      if (!_isAvailable) {
-        debugPrint('[AppleIapService] StoreKit غير متاح على هذا الجهاز.');
-        _isInitialized = true;
-        return false;
-      }
-
-      // الاستماع لمجرى عمليات الشراء
-      _subscription = _iap.purchaseStream.listen(
-        _onPurchaseStreamUpdate,
-        onDone: () => _subscription?.cancel(),
-        onError: (err) {
-          debugPrint('[AppleIapService] خطأ في تدفق المشتريات: $err');
-        },
-      );
-
-      // تحميل بيانات المنتجات من StoreKit
-      await refreshProducts();
-
-      _isInitialized = true;
-      return true;
-    } catch (e) {
-      debugPrint('[AppleIapService] خطأ أثناء التهيئة: $e');
-      _isInitialized = true;
-      _isAvailable = false;
-      return false;
-    }
+  Future<void> _initialize() async {
+    _subscription ??= _iap.purchaseStream.listen(
+      (items) => unawaited(_process(items)),
+      onError: (Object error) {
+        _purchaseInProgress = false;
+        _notify('تعذر الاتصال بمتجر Apple. جرّب تحديث المتجر.');
+      },
+    );
+    await refreshProducts();
+    await retryUnfinished();
   }
 
-  /// جلب وتحديث تفاصيل المنتجات والأسعار المحلية من أبل
   Future<void> refreshProducts() async {
     try {
+      if (!await _iap.isAvailable()) return;
       final response = await _iap.queryProductDetails(AppleIapProducts.allIds);
-      if (response.error != null) {
-        debugPrint('[AppleIapService] خطأ جلب المنتجات: ${response.error}');
-      }
-      debugPrint('[AppleIapService] عدد المنتجات المسترجعة من StoreKit: ${response.productDetails.length}');
-      if (response.notFoundIDs.isNotEmpty) {
-        debugPrint('[AppleIapService] معرّفات غير معتمدة أو لم يجدها StoreKit: ${response.notFoundIDs}');
-      }
-      _products.clear();
-      for (final p in response.productDetails) {
-        _products[p.id] = p;
-        debugPrint('[AppleIapService] منتج متاح: ${p.id} (${p.title}) بسعر ${p.price}');
-      }
-    } catch (e) {
-      debugPrint('[AppleIapService] تعذر استعلام المنتجات: $e');
+      if (response.error != null) return;
+      _products
+        ..clear()
+        ..addEntries(response.productDetails.map((p) => MapEntry(p.id, p)));
+    } catch (_) {
+      // The refresh button can retry transient StoreKit failures.
     }
   }
 
-  /// تنفيذ عملية شراء باقة مستهلكة (Consumable)
   Future<bool> buyProduct(String productId) async {
-    var product = _products[productId];
-    if (product == null) {
-      debugPrint('[AppleIapService] المنتج غير موجود في الكاش، محاولة إعادة الاستعلام من StoreKit: $productId');
-      await refreshProducts();
-      product = _products[productId];
-    }
-    if (product == null) {
-      debugPrint('[AppleIapService] المنتج غير موجود في قائمة StoreKit بعد التحديث: $productId');
+    final user = _db.auth.currentUser;
+    final product = _products[productId];
+    if (!canBuy(productId) ||
+        user == null ||
+        user.isAnonymous ||
+        product == null) {
       return false;
     }
-
-    final purchaseParam = PurchaseParam(productDetails: product);
+    _purchaseInProgress = true;
     try {
-      return await _iap.buyConsumable(
-        purchaseParam: purchaseParam,
-        autoConsume: true,
+      final started = await _iap.buyConsumable(
+        purchaseParam: PurchaseParam(
+          productDetails: product,
+          applicationUserName: user.id,
+        ),
       );
-    } catch (e) {
-      debugPrint('[AppleIapService] فشل طلب الشراء من أبل: $e');
+      if (!started) _purchaseInProgress = false;
+      return started;
+    } catch (_) {
+      _purchaseInProgress = false;
       return false;
     }
   }
 
-  /// معالجة استجابة StoreKit لعمليات الشراء
-  Future<void> _onPurchaseStreamUpdate(List<PurchaseDetails> purchases) async {
-    for (final purchase in purchases) {
-      switch (purchase.status) {
+  Future<void> _process(List<PurchaseDetails> items) async {
+    for (final item in items) {
+      switch (item.status) {
         case PurchaseStatus.pending:
-          debugPrint('[AppleIapService] عملية شراء معلقة: ${purchase.productID}');
-          break;
-
+          _pendingProducts.add(item.productID);
+          _purchaseInProgress = false;
+          _notify('الشراء بانتظار موافقة Apple.', pending: true);
+        case PurchaseStatus.canceled:
+          _pendingProducts.remove(item.productID);
+          _purchaseInProgress = false;
+          await _complete(item);
+          _notify('تم إلغاء الشراء.');
+        case PurchaseStatus.error:
+          _pendingProducts.remove(item.productID);
+          _purchaseInProgress = false;
+          await _complete(item);
+          _notify('تعذر إتمام الشراء من Apple.');
         case PurchaseStatus.purchased:
         case PurchaseStatus.restored:
-          await _handlePurchased(purchase);
-          break;
-
-        case PurchaseStatus.error:
-          debugPrint('[AppleIapService] خطأ في الشراء: ${purchase.error}');
-          if (purchase.pendingCompletePurchase) {
-            await _iap.completePurchase(purchase);
+          _pendingProducts.remove(item.productID);
+          final id = item.purchaseID;
+          if (id == null || id.isEmpty) {
+            _purchaseInProgress = false;
+            _notify('رقم المعاملة غير متاح. حدّث المتجر لإعادة المحاولة.');
+            continue;
           }
-          onPurchaseCompleted?.call(
-            ApplePurchaseResult(
-              isSuccess: false,
-              message: purchase.error?.message ?? 'تم إلغاء أو فشل عملية الدفع عبر أبل.',
-              productId: purchase.productID,
-            ),
+          await _verify(
+            id,
+            item.productID,
+            item.verificationData.serverVerificationData,
+            () => _complete(item),
           );
-          break;
-
-        case PurchaseStatus.canceled:
-          if (purchase.pendingCompletePurchase) {
-            await _iap.completePurchase(purchase);
-          }
-          onPurchaseCompleted?.call(
-            ApplePurchaseResult(
-              isSuccess: false,
-              message: 'تم إلغاء عملية الدفع من قبل المستخدم.',
-              productId: purchase.productID,
-            ),
-          );
-          break;
       }
     }
   }
 
-  /// التحقق من الشراء وشحن النقاط بقاعدة البيانات ثم إنهاء المعاملة لدى أبل
-  Future<void> _handlePurchased(PurchaseDetails purchase) async {
-    final productId = purchase.productID;
-    final coins = AppleIapProducts.coinsForProduct(productId);
-    final orderId = purchase.purchaseID ??
-        purchase.transactionDate ??
-        DateTime.now().millisecondsSinceEpoch.toString();
-
-    int? newBalance;
-    bool credited = false;
-
+  Future<void> retryUnfinished() async {
+    final user = _db.auth.currentUser;
+    if (user == null || user.isAnonymous) return;
     try {
-      final user = _db.auth.currentUser;
-      if (user != null && coins > 0) {
-        final res = await _db.rpc('credit_apple_purchase', params: {
-          'p_user_id': user.id,
-          'p_coins': coins,
-          'p_order_id': orderId,
-          'p_product_id': productId,
-        });
-
-        if (res != null) {
-          credited = true;
-          newBalance = (res is num) ? res.toInt() : int.tryParse(res.toString());
+      for (final tx in await SK2Transaction.unfinishedTransactions()) {
+        if (_db.auth.currentUser?.id != user.id) break;
+        if (tx.appAccountToken != null &&
+            tx.appAccountToken!.toLowerCase() != user.id) {
+          continue;
         }
+        final id = int.tryParse(tx.id);
+        if (id == null) continue;
+        await _verify(
+          tx.id,
+          tx.productId,
+          tx.receiptData ?? '',
+          () => SK2Transaction.finish(id),
+        );
       }
-    } catch (e) {
-      debugPrint('[AppleIapService] تعذر شحن النقاط في قاعدة البيانات عبر RPC: $e');
+    } catch (_) {
+      // StoreKit keeps uncompleted transactions for the next retry.
     }
+  }
 
-    // محاولة شحن مباشرة كحل طوارئ لضمان عدم ضياع نقاط الشراء
-    if (!credited) {
+  Future<void> _verify(
+    String id,
+    String productId,
+    String signedData,
+    Future<void> Function() finish,
+  ) async {
+    if (!_verifying.add(id)) return;
+    final user = _db.auth.currentUser;
+    try {
+      if (user == null || user.isAnonymous) return;
+      final result = await invokePayment({
+        'action': 'apple_verify',
+        'product_id': productId,
+        'transaction_id': id,
+        'verification_data': signedData,
+      });
+      if (result['ok'] != true || result['status'] != 'paid') {
+        throw const FormatException('Purchase not credited');
+      }
       try {
-        final user = _db.auth.currentUser;
-        if (user != null && coins > 0) {
-          final row = await _db.from('profiles').select('coins').eq('id', user.id).maybeSingle();
-          final cur = (row?['coins'] as num?)?.toInt() ?? 500;
-          newBalance = cur + coins;
-          await _db.from('profiles').update({
-            'coins': newBalance,
-            'updated_at': DateTime.now().toIso8601String(),
-          }).eq('id', user.id);
-          credited = true;
-        }
-      } catch (e) {
-        debugPrint('[AppleIapService] تعذر الشحن المباشر في البروفايل: $e');
+        await finish();
+      } catch (_) {
+        // The server will recognize the transaction on a later retry.
       }
-    }
-
-    // إشعار أبل بانتهاء معالجة المعاملة لعدم تكرار الخصم
-    if (purchase.pendingCompletePurchase) {
-      try {
-        await _iap.completePurchase(purchase);
-      } catch (e) {
-        debugPrint('[AppleIapService] تعذر إنهاء المعاملة مع StoreKit: $e');
+      _purchaseInProgress = false;
+      if (_db.auth.currentUser?.id != user.id) return;
+      onPurchaseCompleted?.call(
+        ApplePurchaseResult(
+          isSuccess: true,
+          productId: productId,
+          transactionId: id,
+          newBalance: (result['balance'] as num?)?.toInt(),
+          message: 'تم تأكيد الشراء وتحديث رصيدك.',
+        ),
+      );
+    } on FunctionException catch (error) {
+      _purchaseInProgress = false;
+      if (_db.auth.currentUser?.id != user?.id) return;
+      final details = error.details;
+      final code = details is Map ? details['error'] : null;
+      if (code == 'revoked') {
+        try {
+          await finish();
+        } catch (_) {}
+        _notify('تم استرداد هذه المعاملة لدى Apple.');
+      } else if (code == 'account_mismatch') {
+        _notify('افتح المتجر من حساب اللعبة المرتبط بعملية الشراء.');
+      } else {
+        _notify(
+          'الشراء قيد التحقق. حدّث المتجر لمتابعة إضافة النقاط.',
+          pending: true,
+        );
       }
+    } catch (_) {
+      _purchaseInProgress = false;
+      _notify(
+        'الشراء قيد التحقق. حدّث المتجر لمتابعة إضافة النقاط.',
+        pending: true,
+      );
+    } finally {
+      _verifying.remove(id);
     }
+  }
 
+  Future<void> _complete(PurchaseDetails item) async {
+    if (!item.pendingCompletePurchase) return;
+    try {
+      await _iap.completePurchase(item);
+    } catch (_) {}
+  }
+
+  void _notify(String message, {bool pending = false}) {
     onPurchaseCompleted?.call(
-      ApplePurchaseResult(
-        isSuccess: credited,
-        message: credited
-            ? 'تم شحن $coins نقطة في حسابك بنجاح عبر Apple In-App Purchase!'
-            : 'تمت عملية الدفع، ولكن تعذر تحديث الرصيد تلقائياً. تواصل مع الدعم الفني.',
-        productId: productId,
-        transactionId: orderId,
-        newBalance: newBalance,
-      ),
+      ApplePurchaseResult(isSuccess: false, message: message, pending: pending),
     );
-  }
-
-  /// استعادة المشتريات السابقة (مطلب أساسي لمراجعة أبل)
-  Future<void> restorePurchases() async {
-    try {
-      await _iap.restorePurchases();
-    } catch (e) {
-      debugPrint('[AppleIapService] تعذر استعادة المشتريات: $e');
-    }
-  }
-
-  /// إغلاق الموارد عند الخروج
-  void dispose() {
-    _subscription?.cancel();
-    _subscription = null;
   }
 }

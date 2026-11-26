@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../core/sound.dart';
 import '../core/theme.dart';
@@ -39,10 +38,7 @@ class FeltBackground extends StatelessWidget {
                 gradient: RadialGradient(
                   center: Alignment.center,
                   radius: 1.2,
-                  colors: [
-                    Colors.transparent,
-                    Colors.black.withAlpha(90),
-                  ],
+                  colors: [Colors.transparent, Colors.black.withAlpha(90)],
                 ),
               ),
             ),
@@ -89,10 +85,7 @@ class GlassCard extends StatelessWidget {
           ),
         ],
       ),
-      child: Material(
-        color: Colors.transparent,
-        child: child,
-      ),
+      child: Material(color: Colors.transparent, child: child),
     );
   }
 }
@@ -128,35 +121,35 @@ class GoldButton extends StatelessWidget {
             child: CircularProgressIndicator(strokeWidth: 2.5, color: fg),
           )
         : (icon != null
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(icon, color: fg, size: 20),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      label,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: fg,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15.5,
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, color: fg, size: 20),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        label,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: fg,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15.5,
+                        ),
                       ),
                     ),
+                  ],
+                )
+              : Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: fg,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15.5,
                   ),
-                ],
-              )
-            : Text(
-                label,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: fg,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 15.5,
-                ),
-              ));
+                ));
 
     return Opacity(
       opacity: enabled || busy ? 1.0 : 0.45,
@@ -189,7 +182,9 @@ class GoldButton extends StatelessWidget {
               color: outlined ? Colors.black.withAlpha(70) : null,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: outlined ? AppColors.gold.withAlpha(200) : AppColors.goldLight.withAlpha(160),
+                color: outlined
+                    ? AppColors.gold.withAlpha(200)
+                    : AppColors.goldLight.withAlpha(160),
                 width: outlined ? 1.5 : 1.0,
               ),
               boxShadow: outlined
@@ -289,7 +284,9 @@ void showSnack(
             Icon(
               isError
                   ? Icons.info_outline_rounded
-                  : (isSuccess ? Icons.check_circle_outline_rounded : Icons.notifications_active_outlined),
+                  : (isSuccess
+                        ? Icons.check_circle_outline_rounded
+                        : Icons.notifications_active_outlined),
               color: isError ? const Color(0xFFFF8A80) : AppColors.goldLight,
               size: 24,
             ),
@@ -297,7 +294,8 @@ void showSnack(
             Expanded(
               child: Text(
                 message,
-                style: GoogleFonts.tajawal(
+                style: TextStyle(
+                  fontFamily: 'Tajawal',
                   fontSize: 15.5,
                   fontWeight: FontWeight.w800,
                   color: Colors.white,
@@ -359,7 +357,10 @@ Future<T?> showLuxuryDialog<T>({
                       end: Alignment.bottomCenter,
                     ),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: accentColor.withAlpha(185), width: 1.5),
+                    border: Border.all(
+                      color: accentColor.withAlpha(185),
+                      width: 1.5,
+                    ),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withAlpha(180),
@@ -382,7 +383,10 @@ Future<T?> showLuxuryDialog<T>({
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: accentColor.withAlpha(28),
-                            border: Border.all(color: accentColor.withAlpha(150), width: 1.2),
+                            border: Border.all(
+                              color: accentColor.withAlpha(150),
+                              width: 1.2,
+                            ),
                           ),
                           child: Icon(icon, color: accentColor, size: 20),
                         ),
@@ -396,7 +400,8 @@ Future<T?> showLuxuryDialog<T>({
                             Text(
                               title,
                               textAlign: TextAlign.center,
-                              style: GoogleFonts.tajawal(
+                              style: TextStyle(
+                                fontFamily: 'Tajawal',
                                 fontSize: 16,
                                 fontWeight: FontWeight.w900,
                                 color: AppColors.goldLight,
@@ -409,7 +414,8 @@ Future<T?> showLuxuryDialog<T>({
                         Text(
                           title,
                           textAlign: TextAlign.center,
-                          style: GoogleFonts.tajawal(
+                          style: TextStyle(
+                            fontFamily: 'Tajawal',
                             fontSize: 18,
                             fontWeight: FontWeight.w900,
                             color: AppColors.goldLight,
@@ -423,7 +429,11 @@ Future<T?> showLuxuryDialog<T>({
                         height: 2,
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
-                            colors: [Colors.transparent, accentColor.withAlpha(180), Colors.transparent],
+                            colors: [
+                              Colors.transparent,
+                              accentColor.withAlpha(180),
+                              Colors.transparent,
+                            ],
                           ),
                         ),
                       ),

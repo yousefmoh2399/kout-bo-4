@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class AppColors {
   AppColors._();
@@ -54,7 +53,8 @@ class AppTheme {
     );
     return base.copyWith(
       scaffoldBackgroundColor: AppColors.feltDark,
-      textTheme: GoogleFonts.tajawalTextTheme(base.textTheme).apply(
+      textTheme: base.textTheme.apply(
+        fontFamily: 'Tajawal',
         bodyColor: Colors.white,
         displayColor: AppColors.goldLight,
         fontFamilyFallback: const ['Apple Symbols', 'Arial', 'sans-serif'],
@@ -68,7 +68,8 @@ class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: const Color(0xFF0F261C),
-        contentTextStyle: GoogleFonts.tajawal(
+        contentTextStyle: const TextStyle(
+          fontFamily: 'Tajawal',
           fontSize: 15.5,
           fontWeight: FontWeight.w800,
           color: Colors.white,
@@ -83,7 +84,10 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: Colors.black.withAlpha(90),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 14,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(color: Colors.white.withAlpha(30)),

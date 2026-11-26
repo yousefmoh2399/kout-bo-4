@@ -34,8 +34,16 @@ class _AuthPageState extends State<AuthPage> {
   Widget build(BuildContext context) {
     final cubit = context.read<AuthCubit>();
     return Scaffold(
-      body: FeltBackground(
-        animated: true,
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          color: Color(0xFF0C1322),
+          image: DecorationImage(
+            image: AssetImage('assets/diwaniya/lounge.jpg'),
+            fit: BoxFit.cover,
+            alignment: Alignment(-.36, -.2),
+            colorFilter: ColorFilter.mode(Color(0xB70D1322), BlendMode.srcOver),
+          ),
+        ),
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -48,29 +56,48 @@ class _AuthPageState extends State<AuthPage> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 6,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.black.withAlpha(60),
                             borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: AppColors.gold.withAlpha(80), width: 1),
+                            border: Border.all(
+                              color: AppColors.gold.withAlpha(80),
+                              width: 1,
+                            ),
                           ),
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              SuitIcon.spades(size: 15, color: AppColors.goldLight),
+                              SuitIcon.spades(
+                                size: 15,
+                                color: AppColors.goldLight,
+                              ),
                               SizedBox(width: 12),
-                              SuitIcon.hearts(size: 15, color: AppColors.goldLight),
+                              SuitIcon.hearts(
+                                size: 15,
+                                color: AppColors.goldLight,
+                              ),
                               SizedBox(width: 12),
-                              SuitIcon.diamonds(size: 15, color: AppColors.goldLight),
+                              SuitIcon.diamonds(
+                                size: 15,
+                                color: AppColors.goldLight,
+                              ),
                               SizedBox(width: 12),
-                              SuitIcon.clubs(size: 15, color: AppColors.goldLight),
+                              SuitIcon.clubs(
+                                size: 15,
+                                color: AppColors.goldLight,
+                              ),
                             ],
                           ),
                         ),
                         const SizedBox(height: 12),
                         Text(
                           'كوت بو ٤',
-                          style: Theme.of(context).textTheme.displayMedium?.copyWith(
+                          style: Theme.of(context).textTheme.displayMedium
+                              ?.copyWith(
                                 color: AppColors.goldLight,
                                 fontWeight: FontWeight.w900,
                                 shadows: [
@@ -96,7 +123,8 @@ class _AuthPageState extends State<AuthPage> {
                         ),
                         const SizedBox(height: 32),
                         ValueListenableBuilder<bool>(
-                          valueListenable: ConnectivityService.instance.isOnlineNotifier,
+                          valueListenable:
+                              ConnectivityService.instance.isOnlineNotifier,
                           builder: (context, isOnline, _) {
                             return GlassCard(
                               child: Column(
@@ -127,7 +155,7 @@ class _AuthPageState extends State<AuthPage> {
                                           SizedBox(width: 10),
                                           Expanded(
                                             child: Text(
-                                              'لا يوجد اتصال بالإنترنت • وضع الأوفلاين مفعّل\nيمكنك بدء اللعب فوراً ضد البوتات.',
+                                              'تحديات الديوانية متاحة بدون اتصال بالإنترنت.',
                                               style: TextStyle(
                                                 color: Color(0xFFFDE68A),
                                                 fontSize: 11.5,
@@ -184,22 +212,30 @@ class _AuthPageState extends State<AuthPage> {
                                     GoldButton(
                                       label: !isOnline
                                           ? 'ابدأ اللعب أوفلاين (بدون إنترنت)'
-                                          : (cubit.online ? 'ادخل كضيف' : 'ابدأ اللعب'),
+                                          : (cubit.online
+                                                ? 'ادخل كضيف'
+                                                : 'ابدأ اللعب'),
                                       icon: !isOnline
                                           ? Icons.offline_bolt_rounded
                                           : Icons.play_arrow_rounded,
                                       busy: s.busy,
                                       onPressed: () => !isOnline
-                                          ? cubit.signInOffline(name: _name.text)
+                                          ? cubit.signInOffline(
+                                              name: _name.text,
+                                            )
                                           : cubit.signInGuest(_name.text),
                                     )
                                   else
                                     GoldButton(
-                                      label: _registerMode ? 'إنشاء حساب جديد' : 'تسجيل الدخول',
+                                      label: _registerMode
+                                          ? 'إنشاء حساب جديد'
+                                          : 'تسجيل الدخول',
                                       busy: s.busy,
                                       onPressed: () {
                                         if (!isOnline) {
-                                          ScaffoldMessenger.of(context).showSnackBar(
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
                                             const SnackBar(
                                               content: Text(
                                                 'تسجيل الدخول بالبريد يتطلب اتصالاً بالإنترنت.',
@@ -209,8 +245,15 @@ class _AuthPageState extends State<AuthPage> {
                                           return;
                                         }
                                         _registerMode
-                                            ? cubit.signUp(_name.text, _email.text, _password.text)
-                                            : cubit.signIn(_email.text, _password.text);
+                                            ? cubit.signUp(
+                                                _name.text,
+                                                _email.text,
+                                                _password.text,
+                                              )
+                                            : cubit.signIn(
+                                                _email.text,
+                                                _password.text,
+                                              );
                                       },
                                     ),
                                   if (cubit.online && isOnline) ...[
@@ -237,7 +280,9 @@ class _AuthPageState extends State<AuthPage> {
                                     ),
                                     if (_emailMode)
                                       TextButton(
-                                        onPressed: () => setState(() => _registerMode = !_registerMode),
+                                        onPressed: () => setState(
+                                          () => _registerMode = !_registerMode,
+                                        ),
                                         child: Text(
                                           _registerMode
                                               ? 'عندي حساب بالفعل؟ سجّل دخول'
@@ -267,7 +312,10 @@ class _AuthPageState extends State<AuthPage> {
                               child: const Text(
                                 'وضع بدون اتصال: اللعب متاح ضد البوتات.\nلتفعيل الغرف واللعب أونلاين اضبط مفاتيح Supabase.',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(color: Colors.white60, fontSize: 12),
+                                style: TextStyle(
+                                  color: Colors.white60,
+                                  fontSize: 12,
+                                ),
                               ),
                             ),
                           ),

@@ -23,10 +23,7 @@ class KuwaitiAvatarPainter extends CustomPainter {
   final int seat;
   final bool isTurn;
 
-  const KuwaitiAvatarPainter({
-    required this.seat,
-    this.isTurn = false,
-  });
+  const KuwaitiAvatarPainter({required this.seat, this.isTurn = false});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -296,7 +293,11 @@ class KuwaitiAvatarPainter extends CustomPainter {
       canvas.drawPath(domePath, shemaghBase);
 
       for (double lx = cx - w * 0.18; lx <= cx + w * 0.18; lx += 4.5) {
-        canvas.drawLine(Offset(lx, h * 0.20), Offset(lx + 2, h * 0.34), redLine);
+        canvas.drawLine(
+          Offset(lx, h * 0.20),
+          Offset(lx + 2, h * 0.34),
+          redLine,
+        );
       }
 
       final egalPaint = Paint()
@@ -337,7 +338,11 @@ class KuwaitiAvatarPainter extends CustomPainter {
       canvas.drawArc(capRect, pi, pi, false, taqiyahBorder);
 
       for (double x = cx - w * 0.16; x <= cx + w * 0.16; x += 4.5) {
-        canvas.drawLine(Offset(x, h * 0.23), Offset(x, h * 0.28), taqiyahPattern);
+        canvas.drawLine(
+          Offset(x, h * 0.23),
+          Offset(x, h * 0.28),
+          taqiyahPattern,
+        );
       }
     }
   }
@@ -401,77 +406,95 @@ class PlayerAvatarCard extends StatelessWidget {
     final radius = size * 0.28;
     final badge = badgeIcon ?? _defaultBadge;
 
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 240);
     return RepaintBoundary(
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 240),
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius),
-          gradient: RadialGradient(
-            center: const Alignment(-0.2, -0.3),
-            radius: 0.98,
-            colors: _themeGradient,
-          ),
-          border: Border.all(
-            color: isTurn ? AppColors.goldLight : AppColors.gold.withAlpha(165),
-            width: isTurn ? 2.2 : 1.3,
-          ),
-          boxShadow: [
-            if (isTurn) ...[
-              BoxShadow(
-                color: AppColors.gold.withAlpha(150),
-                blurRadius: 14,
-                spreadRadius: 1.5,
-              ),
-              BoxShadow(
-                color: sameTeam
-                    ? const Color(0xFF2ECC71).withAlpha(90)
-                    : const Color(0xFFE74C3C).withAlpha(90),
-                blurRadius: 10,
+      child: AnimatedSlide(
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        offset: isTurn ? const Offset(0, -0.055) : Offset.zero,
+        child: AnimatedContainer(
+          duration: duration,
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            gradient: RadialGradient(
+              center: const Alignment(-0.2, -0.3),
+              radius: 0.98,
+              colors: _themeGradient,
+            ),
+            border: Border.all(
+              color: isTurn ? AppColors.goldLight : const Color(0xFF8F7362),
+              width: isTurn ? 2.2 : 1.3,
+            ),
+            boxShadow: [
+              if (isTurn) ...[
+                BoxShadow(
+                  color: AppColors.gold.withAlpha(150),
+                  blurRadius: 14,
+                  spreadRadius: 1.5,
+                ),
+                BoxShadow(
+                  color: sameTeam
+                      ? const Color(0xFF2ECC71).withAlpha(90)
+                      : const Color(0xFFE74C3C).withAlpha(90),
+                  blurRadius: 10,
+                ),
+              ],
+              const BoxShadow(
+                color: Colors.black54,
+                blurRadius: 6,
+                offset: Offset(0, 3),
               ),
             ],
-            const BoxShadow(
-              color: Colors.black54,
-              blurRadius: 6,
-              offset: Offset(0, 3),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(max(4.0, radius - 1.5)),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // رسم شخصية الأفاتار الكويتية بالمتجهات
-              CustomPaint(
-                painter: KuwaitiAvatarPainter(seat: seat, isTurn: isTurn),
-              ),
-
-              // شارة الرتبة والدور في الزاوية العلوية
-              Positioned(
-                top: 2,
-                left: 2,
-                child: Container(
-                  width: size * 0.30,
-                  height: size * 0.30,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.black.withAlpha(180),
-                    border: Border.all(
-                      color: AppColors.gold.withAlpha(200),
-                      width: 0.8,
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(max(4.0, radius - 1.5)),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                AnimatedScale(
+                  scale: isTurn ? 1.10 : 1,
+                  duration: duration,
+                  curve: Curves.easeOutCubic,
+                  child: Image.asset(
+                    'assets/diwaniya/player_$seat.jpg',
+                    fit: BoxFit.cover,
+                    alignment: const Alignment(0, -.28),
+                    excludeFromSemantics: true,
+                    errorBuilder: (_, _, _) => CustomPaint(
+                      painter: KuwaitiAvatarPainter(seat: seat, isTurn: isTurn),
                     ),
                   ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    badge,
-                    size: size * 0.19,
-                    color: badgeColor ?? AppColors.goldLight,
+                ),
+
+                // شارة الرتبة والدور في الزاوية العلوية
+                Positioned(
+                  top: 2,
+                  left: 2,
+                  child: Container(
+                    width: size * 0.30,
+                    height: size * 0.30,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.black.withAlpha(180),
+                      border: Border.all(
+                        color: AppColors.gold.withAlpha(200),
+                        width: 0.8,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      badge,
+                      size: size * 0.19,
+                      color: badgeColor ?? AppColors.goldLight,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -504,10 +527,7 @@ class PlayerNamePlate extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xEE09141B),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: AppColors.gold.withAlpha(120),
-          width: 0.8,
-        ),
+        border: Border.all(color: AppColors.gold.withAlpha(120), width: 0.8),
         boxShadow: const [
           BoxShadow(
             color: Colors.black45,
@@ -542,10 +562,7 @@ class PlayerNamePlate extends StatelessWidget {
               ),
             ),
           ),
-          if (isDealer) ...[
-            const SizedBox(width: 3),
-            const DealerChip(),
-          ],
+          if (isDealer) ...[const SizedBox(width: 3), const DealerChip()],
         ],
       ),
     );
@@ -635,10 +652,7 @@ class CurvedCardFan extends StatelessWidget {
                   width: 0.8,
                 ),
                 boxShadow: const [
-                  BoxShadow(
-                    color: Colors.black54,
-                    blurRadius: 3,
-                  ),
+                  BoxShadow(color: Colors.black54, blurRadius: 3),
                 ],
               ),
               child: Text(
@@ -694,8 +708,8 @@ class PlayerBidBubble extends StatelessWidget {
             colors: _isPass
                 ? const [Color(0xFF475569), Color(0xFF1E293B)]
                 : (isContractor
-                    ? const [Color(0xFFE5B83A), Color(0xFF9E720F)]
-                    : const [Color(0xFF0284C7), Color(0xFF0369A1)]),
+                      ? const [Color(0xFFE5B83A), Color(0xFF9E720F)]
+                      : const [Color(0xFF0284C7), Color(0xFF0369A1)]),
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -706,10 +720,10 @@ class PlayerBidBubble extends StatelessWidget {
           boxShadow: [
             BoxShadow(
               color: (_isPass
-                      ? Colors.black54
-                      : (isContractor
-                          ? AppColors.gold.withAlpha(120)
-                          : const Color(0xFF0284C7).withAlpha(120))),
+                  ? Colors.black54
+                  : (isContractor
+                        ? AppColors.gold.withAlpha(120)
+                        : const Color(0xFF0284C7).withAlpha(120))),
               blurRadius: 6,
               offset: const Offset(0, 2),
             ),
@@ -773,16 +787,15 @@ class PartnerStation extends StatelessWidget {
       size: 48,
     );
 
-    final Widget wrappedHead =
-        (isTurn && end != null && bloc.turnSeconds > 0)
-            ? TurnRing(
-                endsAt: end,
-                total: bloc.turnSeconds,
-                playTick: false,
-                size: 54,
-                child: avatar,
-              )
-            : avatar;
+    final Widget wrappedHead = (isTurn && end != null && bloc.turnSeconds > 0)
+        ? TurnRing(
+            endsAt: end,
+            total: bloc.turnSeconds,
+            playTick: false,
+            size: 54,
+            child: avatar,
+          )
+        : avatar;
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -845,7 +858,8 @@ class SideStation extends StatelessWidget {
     final tag = _seatTag(s, seat);
     final end = s.turnEndsAt;
 
-    final isPortrait = MediaQuery.maybeOf(context) != null &&
+    final isPortrait =
+        MediaQuery.maybeOf(context) != null &&
         MediaQuery.of(context).size.height > MediaQuery.of(context).size.width;
 
     final avatar = PlayerAvatarCard(
@@ -856,16 +870,15 @@ class SideStation extends StatelessWidget {
       size: isPortrait ? 44 : 48,
     );
 
-    final Widget wrappedHead =
-        (isTurn && end != null && bloc.turnSeconds > 0)
-            ? TurnRing(
-                endsAt: end,
-                total: bloc.turnSeconds,
-                playTick: false,
-                size: isPortrait ? 50 : 54,
-                child: avatar,
-              )
-            : avatar;
+    final Widget wrappedHead = (isTurn && end != null && bloc.turnSeconds > 0)
+        ? TurnRing(
+            endsAt: end,
+            total: bloc.turnSeconds,
+            playTick: false,
+            size: isPortrait ? 50 : 54,
+            child: avatar,
+          )
+        : avatar;
 
     final avatarWithPlate = Column(
       mainAxisSize: MainAxisSize.min,
@@ -956,16 +969,15 @@ class PlayerStation extends StatelessWidget {
       size: 48,
     );
 
-    final Widget wrappedHead =
-        (isTurn && end != null && bloc.turnSeconds > 0)
-            ? TurnRing(
-                endsAt: end,
-                total: bloc.turnSeconds,
-                playTick: true,
-                size: 54,
-                child: avatar,
-              )
-            : avatar;
+    final Widget wrappedHead = (isTurn && end != null && bloc.turnSeconds > 0)
+        ? TurnRing(
+            endsAt: end,
+            total: bloc.turnSeconds,
+            playTick: true,
+            size: 54,
+            child: avatar,
+          )
+        : avatar;
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -1027,11 +1039,7 @@ class DealerChip extends StatelessWidget {
         shape: BoxShape.circle,
         gradient: const RadialGradient(
           center: Alignment(-0.25, -0.3),
-          colors: [
-            Color(0xFFFFF7C2),
-            Color(0xFFE5B83A),
-            Color(0xFF9E7412),
-          ],
+          colors: [Color(0xFFFFF7C2), Color(0xFFE5B83A), Color(0xFF9E7412)],
         ),
         border: Border.all(color: AppColors.goldLight, width: 0.8),
         boxShadow: const [
@@ -1138,10 +1146,11 @@ class _TurnRingState extends State<TurnRing> {
 
   @override
   Widget build(BuildContext context) {
-    final leftMs =
-        max(0, widget.endsAt.difference(DateTime.now()).inMilliseconds);
-    final frac =
-        (leftMs / (widget.total * 1000)).clamp(0.0, 1.0).toDouble();
+    final leftMs = max(
+      0,
+      widget.endsAt.difference(DateTime.now()).inMilliseconds,
+    );
+    final frac = (leftMs / (widget.total * 1000)).clamp(0.0, 1.0).toDouble();
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -1199,8 +1208,10 @@ class TrickPileStack extends StatelessWidget {
             Align(
               alignment: Alignment.bottomRight,
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 3.5, vertical: 0.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 3.5,
+                  vertical: 0.5,
+                ),
                 decoration: BoxDecoration(
                   color: sameTeam ? AppColors.gold : const Color(0xFFD9643A),
                   borderRadius: BorderRadius.circular(5),

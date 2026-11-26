@@ -12,6 +12,8 @@ import 'package:test_build_game/core/theme.dart';
 import 'package:test_build_game/data/room.dart';
 import 'package:test_build_game/data/stats_repository.dart';
 import 'package:test_build_game/domain/rules.dart';
+import 'package:test_build_game/data/emote.dart';
+import 'package:test_build_game/ui/diwaniya_challenges.dart';
 import 'package:test_build_game/ui/game/game_hud.dart';
 import 'package:test_build_game/ui/game/hand_view.dart';
 import 'package:test_build_game/ui/game_page.dart';
@@ -19,15 +21,44 @@ import 'package:test_build_game/ui/home_page.dart';
 import 'package:test_build_game/ui/room_page.dart';
 
 void main() {
+  test('each quick message has a separate recording path for each seat', () {
+    final files = <String?>{
+      for (var seat = 0; seat < 4; seat++)
+        for (final phrase in kQuickPhrases) tableVoiceAsset(seat, phrase),
+    };
+    expect(files, isNot(contains(null)));
+    expect(files.length, 4 * kQuickPhrases.length);
+    expect(tableVoiceAsset(0, 'unlisted phrase'), isNull);
+    expect(tableVoiceAsset(-1, kQuickPhrases.first), isNull);
+  });
+
+  testWidgets('Diwaniya challenge explains a move and advances', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: DiwaniyaChallenges(),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('اتبع نوع اللمّة'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel(RegExp('آس.*سبيت')).first);
+    await tester.pump();
+    expect(find.textContaining('الحكم ما يلغي القاعدة'), findsOneWidget);
+    await tester.tap(find.text('الموقف التالي'));
+    await tester.pump();
+    expect(find.text('بداية لمّة بطلب ٨'), findsOneWidget);
+  });
+
   setUpAll(() {
     TestWidgetsFlutterBinding.ensureInitialized();
     SoundService.instance.enabled.value = false;
   });
 
-  Future<void> pumpGamePage(
-    WidgetTester tester, {
-    required Size size,
-  }) async {
+  Future<void> pumpGamePage(WidgetTester tester, {required Size size}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -60,21 +91,17 @@ void main() {
   }
 
   group('GamePage layout', () {
-    testWidgets(
-      'renders cleanly in Portrait (390x844) without overflow',
-      (tester) async {
-        await pumpGamePage(tester, size: const Size(390, 844));
-      },
-      timeout: const Timeout(Duration(seconds: 20)),
-    );
+    testWidgets('renders cleanly in Portrait (390x844) without overflow', (
+      tester,
+    ) async {
+      await pumpGamePage(tester, size: const Size(390, 844));
+    }, timeout: const Timeout(Duration(seconds: 20)));
 
-    testWidgets(
-      'renders cleanly in Landscape (844x390) without overflow',
-      (tester) async {
-        await pumpGamePage(tester, size: const Size(844, 390));
-      },
-      timeout: const Timeout(Duration(seconds: 20)),
-    );
+    testWidgets('renders cleanly in Landscape (844x390) without overflow', (
+      tester,
+    ) async {
+      await pumpGamePage(tester, size: const Size(844, 390));
+    }, timeout: const Timeout(Duration(seconds: 20)));
 
     testWidgets(
       'renders AutoPlayBanner cleanly in Landscape (844x390) without overflow',
@@ -153,13 +180,15 @@ void main() {
         final firstHand = bloc.state.hands[0];
         expect(firstHand, isNotEmpty);
         final dummyCard = firstHand.first;
-        bloc.add(StateReceived(bloc.state.copyWith(
-          lastTrickWinner: 1,
-          lastTrick: [
-            PlayedCard(player: 0, card: dummyCard),
-          ],
-          tricksWon: const [0, 1],
-        )));
+        bloc.add(
+          StateReceived(
+            bloc.state.copyWith(
+              lastTrickWinner: 1,
+              lastTrick: [PlayedCard(player: 0, card: dummyCard)],
+              tricksWon: const [0, 1],
+            ),
+          ),
+        );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
         expect(find.byKey(const ValueKey('mini_last_trick')), findsOneWidget);
@@ -203,11 +232,11 @@ void main() {
           await tester.pump(const Duration(milliseconds: 50));
 
           final err = tester.takeException();
-        if (err is FlutterError) {
-          // ignore: avoid_print
-          print('HomePage error deep:\n${err.toStringDeep()}');
-        }
-        expect(err, isNull);
+          if (err is FlutterError) {
+            // ignore: avoid_print
+            print('HomePage error deep:\n${err.toStringDeep()}');
+          }
+          expect(err, isNull);
 
           final exitFinder = find.byTooltip('خروج من الطاولة');
           expect(exitFinder, findsOneWidget);
@@ -221,12 +250,14 @@ void main() {
           expect(
             exitRect.overlaps(scoreRect),
             isFalse,
-            reason: 'Exit button $exitRect must not overlap Score HUD $scoreRect on $size',
+            reason:
+                'Exit button $exitRect must not overlap Score HUD $scoreRect on $size',
           );
           expect(
             exitRect.right < scoreRect.left,
             isTrue,
-            reason: 'Exit button must be strictly to the left of the Score HUD on $size',
+            reason:
+                'Exit button must be strictly to the left of the Score HUD on $size',
           );
 
           await tester.pumpWidget(const SizedBox());
@@ -322,7 +353,9 @@ void main() {
         expect(bloc.state.autoSeats.contains(0), isTrue);
 
         // Simulate unlock / resume
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         await tester.pump();
 
         expect(bgNotified, isFalse);
@@ -380,7 +413,8 @@ void main() {
           expect(
             caughtErrors,
             isEmpty,
-            reason: 'Overflow on $size:\n${caughtErrors.map((e) => e.toString()).join('\n')}',
+            reason:
+                'Overflow on $size:\n${caughtErrors.map((e) => e.toString()).join('\n')}',
           );
           expect(tester.takeException(), isNull);
           expect(find.byType(HomePage), findsOneWidget);
@@ -454,7 +488,8 @@ void main() {
           expect(
             caughtErrors,
             isEmpty,
-            reason: 'Overflow on $size:\n${caughtErrors.map((e) => e.toString()).join('\n')}',
+            reason:
+                'Overflow on $size:\n${caughtErrors.map((e) => e.toString()).join('\n')}',
           );
           expect(tester.takeException(), isNull);
           expect(find.byType(RoomPage), findsOneWidget);
@@ -526,7 +561,7 @@ void main() {
 
 class _TestLobbyCubit extends Cubit<LobbyState> implements LobbyCubit {
   _TestLobbyCubit(Room initialRoom)
-      : super(LobbyState(busy: false, room: initialRoom));
+    : super(LobbyState(busy: false, room: initialRoom));
 
   @override
   bool get isHost => true;

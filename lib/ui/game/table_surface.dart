@@ -18,9 +18,9 @@ class DiwaniyaTableSurface extends StatelessWidget {
             center: Alignment(0.0, -0.06),
             radius: 1.18,
             colors: [
-              Color(0xFF093E2B), // زمردي ملكي دافئ في المركز حول الطاولة
-              Color(0xFF05271B), // زمردي مخملي ليلي عميق
-              Color(0xFF02120C), // أطراف الغرفة الداكنة المشبعة
+              Color(0xFF26334E), // زمردي ملكي دافئ في المركز حول الطاولة
+              Color(0xFF171C2D), // زمردي مخملي ليلي عميق
+              Color(0xFF0C101C), // أطراف الغرفة الداكنة المشبعة
             ],
             stops: [0.0, 0.56, 1.0],
           ),
@@ -37,10 +37,7 @@ class DiwaniyaTableSurface extends StatelessWidget {
                 gradient: RadialGradient(
                   center: const Alignment(0.0, -0.04),
                   radius: 0.76,
-                  colors: [
-                    AppColors.gold.withAlpha(32),
-                    Colors.transparent,
-                  ],
+                  colors: [AppColors.gold.withAlpha(32), Colors.transparent],
                 ),
               ),
             ),
@@ -51,10 +48,7 @@ class DiwaniyaTableSurface extends StatelessWidget {
                 gradient: RadialGradient(
                   center: Alignment.center,
                   radius: 1.08,
-                  colors: [
-                    Colors.transparent,
-                    Colors.black.withAlpha(165),
-                  ],
+                  colors: [Colors.transparent, Colors.black.withAlpha(165)],
                   stops: const [0.58, 1.0],
                 ),
               ),
@@ -82,7 +76,7 @@ class _RoyalArabesqueCarpetPainter extends CustomPainter {
       ..strokeWidth = 0.95;
 
     final emeraldAccent = Paint()
-      ..color = const Color(0xFF14754F).withAlpha(26)
+      ..color = const Color(0xFF547399).withAlpha(26)
       ..style = PaintingStyle.fill;
 
     // شبكة الزخارف الإسلامية الملكية (النجوم الثمانية المتداخلة والأرابيسك الذهبي)

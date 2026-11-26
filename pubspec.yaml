@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.5+12
+version: 1.0.5+15
 
 environment:
   sdk: ^3.12.2
@@ -39,12 +39,13 @@ dependencies:
   audioplayers: ^6.1.0
   shared_preferences: ^2.3.2
   share_plus: ^10.1.0
-  google_fonts: ^6.2.1
   url_launcher: ^6.3.0
   flutter_localizations:
     sdk: flutter
   http: ^1.6.0
   in_app_purchase: ^3.3.1
+  in_app_purchase_storekit: ^0.4.17
+  uuid: ^4.6.0
   connectivity_plus: ^7.3.2
   sign_in_with_apple: ^6.1.4
   crypto: ^3.0.6
@@ -75,6 +76,22 @@ flutter:
     - assets/sounds/
     - assets/icon/
     - assets/cards/
+    - assets/diwaniya/
+    - assets/fonts/OFL.txt
+  fonts:
+    - family: Tajawal
+      fonts:
+        - asset: assets/fonts/Tajawal-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Tajawal-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Tajawal-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Tajawal-ExtraBold.ttf
+          weight: 800
+        - asset: assets/fonts/Tajawal-Black.ttf
+          weight: 900
+
 
 # تُنفَّذ عبر: dart run flutter_launcher_icons  و  dart run flutter_native_splash:create
 flutter_launcher_icons:

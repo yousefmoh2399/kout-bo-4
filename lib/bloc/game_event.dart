@@ -114,3 +114,11 @@ class MatchTimeExtended extends GameEvent {
   @override
   List<Object?> get props => [additionalMinutes, seat];
 }
+
+class MatchDeadlineSynced extends GameEvent {
+  const MatchDeadlineSynced(this.endsAt);
+  final DateTime endsAt;
+
+  @override
+  List<Object?> get props => [endsAt];
+}

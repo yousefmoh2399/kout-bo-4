@@ -10,10 +10,10 @@ class RoomSeat extends Equatable {
   final bool isBot;
 
   factory RoomSeat.fromJson(Map<String, dynamic> j) => RoomSeat(
-        userId: j['id'] as String?,
-        name: (j['name'] as String?) ?? 'لاعب',
-        isBot: (j['bot'] as bool?) ?? false,
-      );
+    userId: j['id'] as String?,
+    name: (j['name'] as String?) ?? 'لاعب',
+    isBot: (j['bot'] as bool?) ?? false,
+  );
 
   @override
   List<Object?> get props => [userId, name, isBot];
@@ -28,6 +28,7 @@ class Room extends Equatable {
     required this.turnSeconds,
     required this.seats,
     this.stakePoints = 0,
+    this.gameEndsAt,
   });
 
   final String code;
@@ -43,6 +44,7 @@ class Room extends Equatable {
 
   /// رسم دخول الغرفة بالنقاط
   final int stakePoints;
+  final DateTime? gameEndsAt;
 
   factory Room.fromJson(Map<String, dynamic> j) {
     dynamic raw = j['seats'];
@@ -62,6 +64,7 @@ class Room extends Equatable {
       turnSeconds: j['turn_seconds'] as int,
       seats: list,
       stakePoints: (j['stake_points'] as num?)?.toInt() ?? 0,
+      gameEndsAt: DateTime.tryParse(j['game_ends_at'] as String? ?? ''),
     );
   }
 
@@ -77,15 +80,23 @@ class Room extends Equatable {
 
   /// مقاعد اللاعبين الحقيقيين.
   Set<int> get humanSeats => {
-        for (var i = 0; i < seats.length; i++)
-          if (seats[i] != null && !seats[i]!.isBot) i,
-      };
+    for (var i = 0; i < seats.length; i++)
+      if (seats[i] != null && !seats[i]!.isBot) i,
+  };
 
   List<String> get names => [
-        for (var i = 0; i < 4; i++) seats[i]?.name ?? 'بوت $i',
-      ];
+    for (var i = 0; i < 4; i++) seats[i]?.name ?? 'بوت $i',
+  ];
 
   @override
-  List<Object?> get props =>
-      [code, hostId, status, targetScore, turnSeconds, seats, stakePoints];
+  List<Object?> get props => [
+    code,
+    hostId,
+    status,
+    targetScore,
+    turnSeconds,
+    seats,
+    stakePoints,
+    gameEndsAt,
+  ];
 }

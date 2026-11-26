@@ -14,12 +14,13 @@ import '../data/room.dart';
 import '../data/room_repository.dart';
 import 'effects.dart';
 import 'game_page.dart';
+import 'game/player_stations.dart';
 import 'widgets.dart';
 
 /// غرفة الانتظار: ينشئها المضيف أو ينضم لها اللاعب بكود.
 class RoomPage extends StatefulWidget {
   const RoomPage({super.key, this.create, this.joinCode, this.cubit})
-      : assert(create != null || joinCode != null || cubit != null);
+    : assert(create != null || joinCode != null || cubit != null);
 
   final GameSettings? create;
   final String? joinCode;
@@ -75,20 +76,38 @@ class _RoomPageState extends State<RoomPage> {
     super.dispose();
   }
 
+  bool _connectionFailed = false;
+
   Future<void> _launch(Room room) async {
+    if (_launched) return;
     _launched = true;
+    if (_connectionFailed) setState(() => _connectionFailed = false);
     final client = Supabase.instance.client;
     final session = OnlineGameSession(
       client: client,
       room: room,
       userId: _userId,
-      matchMinutes: widget.create?.matchMinutes ??
+      matchMinutes:
+          widget.create?.matchMinutes ??
           (room.stakePoints > 0 ? (room.stakePoints ~/ 500) * 20 : 20),
-      botDifficulty: widget.create?.botDifficulty ?? BotDifficulty.normal,
     );
-    await session.start();
+    try {
+      await session.start();
+    } catch (_) {
+      await session.dispose();
+      await session.bloc.close();
+      if (mounted) {
+        setState(() {
+          _launched = false;
+          _connectionFailed = true;
+        });
+        showSnack(context, 'تعذر الاتصال بالطاولة.');
+      }
+      return;
+    }
     if (!mounted) {
       await session.dispose();
+      await session.bloc.close();
       return;
     }
     final code = room.code;
@@ -103,17 +122,19 @@ class _RoomPageState extends State<RoomPage> {
           isHost: session.isHost,
           emotes: session.emotes,
           onEmote: session.sendEmote,
-          onBackground: session.notifyAppBackground,
           hostLost: session.hostLost,
-          onTakeOverHost: session.promoteSelfFromCrash,
           onResync: session.requestResync,
-          onClose: () {
-            session.dispose().then((_) {
-              if (session.isHost && !session.migratedOut) {
-                repo.finishRoom(code);
+          onClose: () async {
+            try {
+              await session.dispose();
+            } finally {
+              try {
+                if (session.isHost) await repo.finishRoom(code);
+                await repo.leaveRoom(code);
+              } catch (_) {
+                // Supabase can clean up a room when the network is unavailable.
               }
-              repo.leaveRoom(code);
-            });
+            }
           },
         ),
       ),
@@ -148,11 +169,28 @@ class _RoomPageState extends State<RoomPage> {
               appBar: AppBar(
                 backgroundColor: Colors.transparent,
                 elevation: 0,
-                title: const Text('غرفة اللعب'),
+                title: const Text('مجلس الديوانية'),
               ),
               extendBodyBehindAppBar: true,
-              body: FeltBackground(
-                child: SafeArea(child: _body(context, s)),
+              body: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Image.asset(
+                    'assets/diwaniya/lounge.jpg',
+                    fit: BoxFit.cover,
+                    excludeFromSemantics: true,
+                  ),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0xAA131C2C), Color(0xF20D1320)],
+                      ),
+                    ),
+                  ),
+                  SafeArea(child: _body(context, s)),
+                ],
               ),
             ),
           );
@@ -173,7 +211,10 @@ class _RoomPageState extends State<RoomPage> {
             children: [
               Text(s.error ?? 'تعذر فتح الغرفة', textAlign: TextAlign.center),
               const SizedBox(height: 16),
-              GoldButton(label: 'رجوع', onPressed: () => Navigator.pop(context)),
+              GoldButton(
+                label: 'رجوع',
+                onPressed: () => Navigator.pop(context),
+              ),
             ],
           ),
         ),
@@ -181,11 +222,15 @@ class _RoomPageState extends State<RoomPage> {
     }
 
     final isHost = room.hostId == _userId;
+    final humans = room.humanSeats.length;
 
     final roomInfoCard = GlassCard(
       child: Column(
         children: [
-          const Text('كود دعوة الأصدقاء', style: TextStyle(color: Colors.white70, fontSize: 13)),
+          const Text(
+            'كود دعوة الأصدقاء',
+            style: TextStyle(color: Colors.white70, fontSize: 13),
+          ),
           const SizedBox(height: 6),
           InkWell(
             borderRadius: BorderRadius.circular(16),
@@ -200,7 +245,10 @@ class _RoomPageState extends State<RoomPage> {
               decoration: BoxDecoration(
                 color: Colors.black.withAlpha(80),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.gold.withAlpha(140), width: 1.5),
+                border: Border.all(
+                  color: AppColors.gold.withAlpha(140),
+                  width: 1.5,
+                ),
               ),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -217,7 +265,11 @@ class _RoomPageState extends State<RoomPage> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    const Icon(Icons.copy_rounded, color: AppColors.gold, size: 18),
+                    const Icon(
+                      Icons.copy_rounded,
+                      color: AppColors.gold,
+                      size: 18,
+                    ),
                   ],
                 ),
               ),
@@ -228,7 +280,11 @@ class _RoomPageState extends State<RoomPage> {
             fit: BoxFit.scaleDown,
             child: Text(
               'الهدف ${room.targetScore} نقطة • ${room.turnSeconds == 0 ? 'بدون مؤقت' : '${room.turnSeconds} ثانية للدور'}',
-              style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
           const SizedBox(height: 6),
@@ -255,7 +311,9 @@ class _RoomPageState extends State<RoomPage> {
                         ? Icons.monetization_on_rounded
                         : Icons.celebration_rounded,
                     size: 15,
-                    color: room.stakePoints > 0 ? AppColors.goldLight : Colors.white70,
+                    color: room.stakePoints > 0
+                        ? AppColors.goldLight
+                        : Colors.white70,
                   ),
                   const SizedBox(width: 6),
                   Text(
@@ -263,7 +321,9 @@ class _RoomPageState extends State<RoomPage> {
                         ? 'رسم الديوانية: ${room.stakePoints} نقطة • لعب نظيف'
                         : 'ديوانية ودية مجانية (بدون نقاط)',
                     style: TextStyle(
-                      color: room.stakePoints > 0 ? AppColors.goldLight : Colors.white70,
+                      color: room.stakePoints > 0
+                          ? AppColors.goldLight
+                          : Colors.white70,
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                     ),
@@ -308,7 +368,9 @@ class _RoomPageState extends State<RoomPage> {
       physics: const NeverScrollableScrollPhysics(),
       mainAxisSpacing: 8,
       crossAxisSpacing: 8,
-      childAspectRatio: 1.40,
+      mainAxisExtent: MediaQuery.textScalerOf(
+        context,
+      ).scale(104).clamp(114.0, 210.0),
       children: [
         for (final seat in const [0, 1, 2, 3])
           _SeatTile(
@@ -316,7 +378,6 @@ class _RoomPageState extends State<RoomPage> {
             info: room.seats[seat],
             isMe: seat == mySeat,
             canEdit: isHost && seat != mySeat,
-            onToggleBot: (bot) => _cubit.setBot(seat, bot),
             onTakeSeat: () => _cubit.switchSeat(seat),
           ),
       ],
@@ -329,20 +390,34 @@ class _RoomPageState extends State<RoomPage> {
         if (s.error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: Text(s.error!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.danger)),
+            child: Text(
+              s.error!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.danger),
+            ),
           ),
-        if (isHost)
+        if (_connectionFailed)
           GoldButton(
-            label: 'ابدأ اللعبة',
-            icon: Icons.play_arrow_rounded,
-            onPressed: _cubit.start,
+            label: 'إعادة الاتصال بالطاولة',
+            icon: Icons.refresh_rounded,
+            onPressed: () => _launch(room),
+          )
+        else if (room.isPlaying)
+          const Center(child: CircularProgressIndicator())
+        else if (isHost)
+          GoldButton(
+            label: humans == 4 ? 'ابدأ الصكة' : 'بانتظار اللاعبين • $humans/4',
+            icon: humans == 4
+                ? Icons.play_arrow_rounded
+                : Icons.groups_outlined,
+            onPressed: humans == 4 && !s.busy ? _cubit.start : null,
           )
         else
           const Center(
-            child: Text('بانتظار المضيف ليبدأ اللعبة...',
-                style: TextStyle(color: Colors.white70)),
+            child: Text(
+              'بانتظار المضيف ليبدأ اللعبة...',
+              style: TextStyle(color: Colors.white70),
+            ),
           ),
       ],
     );
@@ -382,7 +457,10 @@ class _RoomPageState extends State<RoomPage> {
                           const Text(
                             'المقاعد المتقابلة فريق واحد. اضغط على أي مقعد شاغر لتغيير مكانك وفريقك.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: Colors.white54, fontSize: 11),
+                            style: TextStyle(
+                              color: Colors.white54,
+                              fontSize: 11,
+                            ),
                           ),
                         ],
                       ),
@@ -430,7 +508,6 @@ class _SeatTile extends StatelessWidget {
     required this.info,
     required this.isMe,
     required this.canEdit,
-    required this.onToggleBot,
     required this.onTakeSeat,
   });
 
@@ -438,7 +515,6 @@ class _SeatTile extends StatelessWidget {
   final RoomSeat? info;
   final bool isMe;
   final bool canEdit;
-  final ValueChanged<bool> onToggleBot;
   final VoidCallback onTakeSeat;
 
   @override
@@ -460,7 +536,9 @@ class _SeatTile extends StatelessWidget {
         ),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: isMe ? AppColors.gold : (seatInfo != null ? Colors.white30 : Colors.white12),
+          color: isMe
+              ? AppColors.gold
+              : (seatInfo != null ? Colors.white30 : Colors.white12),
           width: isMe ? 2.0 : 1.0,
         ),
         boxShadow: [
@@ -494,30 +572,48 @@ class _SeatTile extends StatelessWidget {
                       height: 8,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: isTeam1 ? const Color(0xFF48BB78) : const Color(0xFFED8936),
+                        color: isTeam1
+                            ? const Color(0xFF48BB78)
+                            : const Color(0xFFED8936),
                       ),
                     ),
                     const SizedBox(width: 5),
                     Text(
                       'الفريق ${team + 1}',
-                      style: const TextStyle(fontSize: 11, color: Colors.white70, fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 3),
                 if (seatInfo == null) ...[
-                  const Icon(Icons.person_add_alt_1_rounded, color: Colors.white30, size: 20),
-                  const SizedBox(height: 1),
-                  const Text('مقعد شاغر', style: TextStyle(color: Colors.white38, fontSize: 12)),
-                ] else ...[
-                  Icon(
-                    seatInfo.isBot ? Icons.smart_toy_rounded : Icons.person_rounded,
-                    color: isMe ? AppColors.goldLight : Colors.white,
+                  const Icon(
+                    Icons.person_add_alt_1_rounded,
+                    color: Colors.white30,
                     size: 20,
                   ),
                   const SizedBox(height: 1),
+                  const Text(
+                    'مقعد شاغر',
+                    style: TextStyle(color: Colors.white38, fontSize: 12),
+                  ),
+                ] else ...[
+                  PlayerAvatarCard(
+                    seat: seat,
+                    name: seatInfo.name,
+                    size: 46,
+                    isTurn: false,
+                    sameTeam: isTeam1,
+                    badgeIcon: seatInfo.isBot ? Icons.smart_toy_outlined : null,
+                  ),
+                  const SizedBox(height: 1),
                   Text(
-                    seatInfo.isBot ? seatInfo.name : (isMe ? '${seatInfo.name} (أنت)' : seatInfo.name),
+                    seatInfo.isBot
+                        ? seatInfo.name
+                        : (isMe ? '${seatInfo.name} (أنت)' : seatInfo.name),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -541,16 +637,25 @@ class _SeatTile extends StatelessWidget {
                           onTakeSeat();
                         },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2.5,
+                          ),
                           decoration: BoxDecoration(
                             color: AppColors.gold.withAlpha(45),
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: AppColors.gold.withAlpha(150)),
+                            border: Border.all(
+                              color: AppColors.gold.withAlpha(150),
+                            ),
                           ),
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.swap_horiz_rounded, size: 12, color: AppColors.goldLight),
+                              Icon(
+                                Icons.swap_horiz_rounded,
+                                size: 12,
+                                color: AppColors.goldLight,
+                              ),
                               SizedBox(width: 3),
                               Text(
                                 'انتقل هنا',
@@ -561,32 +666,6 @@ class _SeatTile extends StatelessWidget {
                                 ),
                               ),
                             ],
-                          ),
-                        ),
-                      ),
-                    if (canTake && canEdit && (seatInfo == null || seatInfo.isBot))
-                      const SizedBox(width: 4),
-                    if (canEdit && (seatInfo == null || seatInfo.isBot))
-                      InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () {
-                          SoundService.instance.play(Sfx.click);
-                          onToggleBot(seatInfo == null);
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withAlpha(18),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: Colors.white24),
-                          ),
-                          child: Text(
-                            seatInfo == null ? '+ بوت' : 'حذف البوت',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: seatInfo == null ? Colors.white70 : Colors.white54,
-                            ),
                           ),
                         ),
                       ),

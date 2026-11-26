@@ -20,3 +20,25 @@ const List<String> kQuickPhrases = [
   '😎 أنا الأقوى',
   '🙏 معلش',
 ];
+
+// Keep IDs stable when changing labels or the order of the message picker.
+const Map<String, String> kQuickVoiceIds = {
+  '👏 كفو والله!': 'well_played',
+  '🔥 العب!': 'play',
+  '😅 يا ساتر': 'surprise',
+  '🤝 شريكي': 'partner',
+  '😎 باون؟': 'bid',
+  '⏳ يلا بسرعة': 'your_move',
+  '🫖 حياكم بالديوانية': 'welcome',
+  '🙏 معلش تعوضها': 'next_time',
+  '👏 أحسنت!': 'nice',
+  '⏳ بسرعة': 'hurry',
+  '😎 أنا الأقوى': 'confident',
+  '🙏 معلش': 'sorry',
+};
+
+String? tableVoiceAsset(int seat, String phrase) {
+  final id = kQuickVoiceIds[phrase];
+  if (seat < 0 || seat > 3 || id == null) return null;
+  return 'sounds/player_${seat}_$id.mp3';
+}

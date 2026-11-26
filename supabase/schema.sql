@@ -312,21 +312,24 @@ begin
   end if;
 end $$;
 
-create or replace function public.start_room(p_code text) returns void
-language plpgsql security definer set search_path = public as $$
+create or replace function public.start_room(p_code text, p_allow_bots boolean default false)
+returns void
+language plpgsql security definer set search_path = '' as $$
 declare
-  r public.rooms;
-  i int;
+  room public.rooms;
 begin
-  select * into r from public.rooms where code = upper(p_code) for update;
-  if not found or r.host_id <> auth.uid() then raise exception 'forbidden'; end if;
-  for i in 1..3 loop
-    if jsonb_typeof(r.seats -> i) = 'null' then
-      r.seats := jsonb_set(r.seats, array[i::text],
-        jsonb_build_object('id', 'null'::jsonb, 'name', 'بوت ' || i, 'bot', true));
-    end if;
-  end loop;
-  update public.rooms set seats = r.seats, status = 'playing' where code = r.code;
+  select * into room from public.rooms where code = upper(p_code) for update;
+  if not found or room.host_id is distinct from auth.uid() then
+    raise exception 'forbidden';
+  end if;
+  if room.status <> 'waiting' then raise exception 'room_not_waiting'; end if;
+  if jsonb_array_length(room.seats) <> 4 or exists (
+    select 1 from jsonb_array_elements(room.seats) as seat
+    where seat->>'id' is null or coalesce((seat->>'bot')::boolean, false)
+  ) then raise exception 'seats_not_full'; end if;
+  update public.rooms set status = 'playing',
+    game_ends_at = now() + make_interval(mins => greatest(1, room.stake_points / 500) * 20)
+    where code = room.code;
 end $$;
 
 create or replace function public.finish_room(p_code text) returns void
@@ -349,7 +352,8 @@ grant execute on function public.create_room(text, int, int) to authenticated;
 grant execute on function public.join_room(text, text) to authenticated;
 grant execute on function public.leave_room(text) to authenticated;
 grant execute on function public.set_seat_bot(text, int, boolean) to authenticated;
-grant execute on function public.start_room(text) to authenticated;
+revoke execute on function public.start_room(text, boolean) from public, anon;
+grant execute on function public.start_room(text, boolean) to authenticated;
 grant execute on function public.finish_room(text) to authenticated;
 grant execute on function public.delete_account() to authenticated;
 

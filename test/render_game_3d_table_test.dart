@@ -3,55 +3,35 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:test_build_game/bloc/game_bloc.dart';
 import 'package:test_build_game/core/sound.dart';
 import 'package:test_build_game/core/theme.dart';
 import 'package:test_build_game/domain/card.dart';
+import 'package:test_build_game/domain/deck.dart';
 import 'package:test_build_game/domain/rules.dart';
 import 'package:test_build_game/ui/game_page.dart';
-
-class _FakeHttpOverrides extends HttpOverrides {
-  @override
-  HttpClient createHttpClient(SecurityContext? context) {
-    return _FakeHttpClient();
-  }
-}
-
-class _FakeHttpClient implements HttpClient {
-  @override
-  bool autoUncompress = true;
-  @override
-  Duration? connectionTimeout;
-  @override
-  Duration idleTimeout = const Duration(seconds: 15);
-  @override
-  int? maxConnectionsPerHost;
-  @override
-  String? userAgent;
-
-  @override
-  void addCredentials(
-      Uri url, String realm, HttpClientCredentials credentials) {}
-  @override
-  void addProxyCredentials(
-      String host, int port, String realm, HttpClientCredentials credentials) {}
-  @override
-  void close({bool force = false}) {}
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
-}
 
 void main() {
   setUpAll(() {
     TestWidgetsFlutterBinding.ensureInitialized();
     SoundService.instance.enabled.value = false;
-    HttpOverrides.global = _FakeHttpOverrides();
   });
 
-  testWidgets('Render and capture 3D Table in Landscape and Portrait',
-      (tester) async {
+  testWidgets('Render and capture 3D Table in Landscape and Portrait', (
+    tester,
+  ) async {
+    final output = Directory.systemTemp.createTempSync('kout-table-preview-');
+    debugPrint('Table previews: ${output.path}');
+    await tester.runAsync(() async {
+      final font = FontLoader('Tajawal');
+      font.addFont(rootBundle.load('assets/fonts/Tajawal-Regular.ttf'));
+      final icons = FontLoader('MaterialIcons');
+      icons.addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
+      await Future.wait([font.load(), icons.load()]);
+    });
+
     final hand0 = [
       const PlayingCard.suited(Suit.hearts, Rank.ace),
       const PlayingCard.suited(Suit.hearts, Rank.king),
@@ -102,7 +82,7 @@ void main() {
       dealer: 1,
       trump: Suit.hearts,
       roundNumber: 1,
-      names: const ['أنت (VIP)', 'عبود 🤖', 'مريم (الشريك)', 'عباس 🤖'],
+      names: const ['أنت', 'عبود', 'سالم', 'عبدالله'],
       trick: Trick(plays: trickPlays),
       turnEndsAt: DateTime.now().add(const Duration(seconds: 18)),
       autoSeats: const {1, 3},
@@ -110,6 +90,7 @@ void main() {
 
     final theme = ThemeData(
       useMaterial3: true,
+      fontFamily: 'Tajawal',
       brightness: Brightness.dark,
       scaffoldBackgroundColor: AppColors.feltDark,
       colorScheme: ColorScheme.fromSeed(
@@ -126,6 +107,8 @@ void main() {
     final blocLandscape = GameBloc(
       localSeat: 0,
       names: state.names,
+      remote: true,
+      botsEnabled: false,
     )..add(StateReceived(state));
 
     final landscapeKey = GlobalKey();
@@ -150,17 +133,26 @@ void main() {
 
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1800));
+    final renderContext = landscapeKey.currentContext!;
+    await tester.runAsync(() async {
+      for (final asset in [
+        for (final card in Deck.build()) card.assetPath,
+        for (var seat = 0; seat < 4; seat++) 'assets/diwaniya/player_$seat.jpg',
+      ]) {
+        await precacheImage(AssetImage(asset), renderContext);
+      }
+    });
+    await tester.pump();
 
     await tester.runAsync(() async {
-      final boundary = landscapeKey.currentContext!.findRenderObject()
-          as RenderRepaintBoundary;
+      final boundary =
+          landscapeKey.currentContext!.findRenderObject()
+              as RenderRepaintBoundary;
       final image = await boundary.toImage(pixelRatio: 2.0);
-      final byteData =
-          await image.toByteData(format: ui.ImageByteFormat.png);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
       final bytes = byteData!.buffer.asUint8List();
 
-      const outPathLandscape =
-          '/Users/yousef/.gemini/antigravity/brain/2760fc8d-d891-4b14-8959-1191e29d506b/game_3d_table_landscape.png';
+      final outPathLandscape = '${output.path}/landscape.png';
       File(outPathLandscape).writeAsBytesSync(bytes);
     });
 
@@ -174,6 +166,8 @@ void main() {
     final blocPortrait = GameBloc(
       localSeat: 0,
       names: state.names,
+      remote: true,
+      botsEnabled: false,
     )..add(StateReceived(state));
 
     final portraitKey = GlobalKey();
@@ -200,15 +194,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1800));
 
     await tester.runAsync(() async {
-      final boundary = portraitKey.currentContext!.findRenderObject()
-          as RenderRepaintBoundary;
+      final boundary =
+          portraitKey.currentContext!.findRenderObject()
+              as RenderRepaintBoundary;
       final image = await boundary.toImage(pixelRatio: 2.0);
-      final byteData =
-          await image.toByteData(format: ui.ImageByteFormat.png);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
       final bytes = byteData!.buffer.asUint8List();
 
-      const outPathPortrait =
-          '/Users/yousef/.gemini/antigravity/brain/2760fc8d-d891-4b14-8959-1191e29d506b/game_3d_table_portrait.png';
+      final outPathPortrait = '${output.path}/portrait.png';
       File(outPathPortrait).writeAsBytesSync(bytes);
     });
 

@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../bloc/auth_cubit.dart';
@@ -13,8 +14,7 @@ import '../core/theme.dart';
 import '../data/room.dart';
 import '../data/room_repository.dart';
 import '../data/stats_repository.dart';
-import '../domain/card.dart';
-import 'card_view.dart';
+import 'diwaniya_challenges.dart';
 import 'effects.dart';
 import 'game_page.dart';
 import 'history_leaderboard_sheet.dart';
@@ -35,11 +35,13 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   Future<PlayerStats?>? _stats;
   Future<Room?>? _activeRoom;
+  bool _practiceEnabled = false;
 
   @override
   void initState() {
     super.initState();
     _refresh();
+    _loadPracticePreference();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.read<AuthCubit>().refreshCoins();
     });
@@ -49,16 +51,33 @@ class _HomePageState extends State<HomePage> {
     _stats = context.read<StatsRepository>().summary();
     final uid = context.read<AuthCubit>().state.userId;
     if (AppConfig.isOnlineConfigured && uid != null && uid != 'local') {
-      _activeRoom =
-          RoomRepository(Supabase.instance.client).findMyActiveRoom(uid);
+      _activeRoom = RoomRepository(
+        Supabase.instance.client,
+      ).findMyActiveRoom(uid);
     } else {
       _activeRoom = null;
     }
   }
 
+  Future<void> _loadPracticePreference() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) {
+      setState(
+        () => _practiceEnabled =
+            prefs.getBool(SettingsPage.practicePreference) ?? false,
+      );
+    }
+  }
+
+  Future<void> _openChallenges() =>
+      Navigator.push<void>(context, appRoute<void>(const DiwaniyaChallenges()));
+
   Future<void> _playSolo() async {
-    final settings =
-        await showGameSettingsSheet(context, confirmLabel: 'ابدأ اللعب');
+    if (!_practiceEnabled) return;
+    final settings = await showGameSettingsSheet(
+      context,
+      confirmLabel: 'ابدأ اللعب',
+    );
     if (settings == null || !mounted) return;
     final name = context.read<AuthCubit>().state.name;
     final bloc = GameBloc(
@@ -68,10 +87,7 @@ class _HomePageState extends State<HomePage> {
       botDifficulty: settings.botDifficulty,
       names: [name, 'خصم ١', 'شريكك', 'خصم ٢'],
     )..add(const GameStarted());
-    await Navigator.push(
-      context,
-      appRoute<void>(GamePage(bloc: bloc)),
-    );
+    await Navigator.push(context, appRoute<void>(GamePage(bloc: bloc)));
     if (mounted) setState(_refresh);
   }
 
@@ -86,7 +102,7 @@ class _HomePageState extends State<HomePage> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            '$actionName غير متاح لعدم توفر اتصال بالإنترنت.\n\nوضع الأوفلاين مفعّل حالياً — يمكنك الاستمتاع بلعب كوت بو ٤ الفردي ضد البوتات الذكية بدون نت!',
+            '$actionName غير متاح لعدم توفر اتصال بالإنترنت.\n\nتحديات الديوانية متاحة بدون إنترنت.',
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: Colors.white70,
@@ -104,12 +120,12 @@ class _HomePageState extends State<HomePage> {
           onPressed: () => Navigator.pop(context),
         ),
         GoldButton(
-          label: 'ابدأ اللعب الفردي',
+          label: 'افتح التحديات',
           icon: Icons.play_arrow_rounded,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           onPressed: () {
             Navigator.pop(context);
-            _playSolo();
+            _openChallenges();
           },
         ),
       ],
@@ -139,7 +155,11 @@ class _HomePageState extends State<HomePage> {
             child: const Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.card_giftcard_rounded, color: AppColors.goldLight, size: 18),
+                Icon(
+                  Icons.card_giftcard_rounded,
+                  color: AppColors.goldLight,
+                  size: 18,
+                ),
                 SizedBox(width: 8),
                 Flexible(
                   child: Text(
@@ -205,10 +225,7 @@ class _HomePageState extends State<HomePage> {
       isGuest: false,
     );
     if (settings == null || !mounted) return;
-    await Navigator.push(
-      context,
-      appRoute<void>(RoomPage(create: settings)),
-    );
+    await Navigator.push(context, appRoute<void>(RoomPage(create: settings)));
     if (mounted) {
       context.read<AuthCubit>().refreshCoins();
       setState(_refresh);
@@ -281,10 +298,7 @@ class _HomePageState extends State<HomePage> {
     );
     controller.dispose();
     if (code == null || code.length < 4 || !mounted) return;
-    await Navigator.push(
-      context,
-      appRoute<void>(RoomPage(joinCode: code)),
-    );
+    await Navigator.push(context, appRoute<void>(RoomPage(joinCode: code)));
     if (mounted) {
       context.read<AuthCubit>().refreshCoins();
       setState(_refresh);
@@ -311,6 +325,7 @@ class _HomePageState extends State<HomePage> {
   void _openSettings() {
     SoundService.instance.play(Sfx.click);
     Navigator.push(context, appRoute<void>(const SettingsPage())).then((_) {
+      _loadPracticePreference();
       if (mounted) {
         setState(() {
           _stats = context.read<StatsRepository>().summary();
@@ -465,13 +480,19 @@ class _HomePageState extends State<HomePage> {
                   return Padding(
                     padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(
                           colors: [Color(0xEE452605), Color(0xEE2A1702)],
                         ),
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFF59E0B), width: 1.3),
+                        border: Border.all(
+                          color: const Color(0xFFF59E0B),
+                          width: 1.3,
+                        ),
                         boxShadow: [
                           BoxShadow(
                             color: const Color(0xFFF59E0B).withAlpha(45),
@@ -502,17 +523,23 @@ class _HomePageState extends State<HomePage> {
                                 ),
                                 SizedBox(height: 2),
                                 Text(
-                                  'طاولة اللعب الفردي ضد البوتات متاحة وتعمل بدون نت.',
-                                  style: TextStyle(color: Colors.white70, fontSize: 10),
+                                  'تقدر تكمل تحديات الديوانية بدون نت.',
+                                  style: TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 10,
+                                  ),
                                 ),
                               ],
                             ),
                           ),
                           GoldButton(
-                            label: 'العب فردي',
+                            label: 'التحديات',
                             icon: Icons.play_arrow_rounded,
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                            onPressed: _playSolo,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            onPressed: _openChallenges,
                           ),
                         ],
                       ),
@@ -590,7 +617,8 @@ class _HomePageState extends State<HomePage> {
               // 2. محتوى الصفحة المتجاوب مع الطولي والعرضي
               Expanded(
                 child: ValueListenableBuilder<bool>(
-                  valueListenable: ConnectivityService.instance.isOnlineNotifier,
+                  valueListenable:
+                      ConnectivityService.instance.isOnlineNotifier,
                   builder: (context, isOnline, _) {
                     return LayoutBuilder(
                       builder: (context, constraints) {
@@ -603,7 +631,9 @@ class _HomePageState extends State<HomePage> {
                                 vertical: 8,
                               ),
                               child: ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 920),
+                                constraints: const BoxConstraints(
+                                  maxWidth: 920,
+                                ),
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
@@ -620,7 +650,10 @@ class _HomePageState extends State<HomePage> {
                                       child: _PlayModesSection(
                                         online: online && isOnline,
                                         isDeviceOnline: isOnline,
-                                        onPlaySolo: _playSolo,
+                                        onPlaySolo: _practiceEnabled
+                                            ? _playSolo
+                                            : null,
+                                        onChallenges: _openChallenges,
                                         onCreateRoom: _createRoom,
                                         onJoinRoom: _joinRoom,
                                       ),
@@ -636,12 +669,16 @@ class _HomePageState extends State<HomePage> {
                           padding: const EdgeInsets.fromLTRB(18, 10, 18, 20),
                           child: Column(
                             children: [
-                              _HeroShowcase(statsFuture: _stats, compact: false),
+                              _HeroShowcase(
+                                statsFuture: _stats,
+                                compact: false,
+                              ),
                               const SizedBox(height: 20),
                               _PlayModesSection(
                                 online: online && isOnline,
                                 isDeviceOnline: isOnline,
-                                onPlaySolo: _playSolo,
+                                onPlaySolo: _practiceEnabled ? _playSolo : null,
+                                onChallenges: _openChallenges,
                                 onCreateRoom: _createRoom,
                                 onJoinRoom: _joinRoom,
                               ),
@@ -674,11 +711,7 @@ class _HomeDiwaniyaBackdrop extends StatelessWidget {
         gradient: RadialGradient(
           center: Alignment(0.0, -0.35),
           radius: 1.25,
-          colors: [
-            Color(0xFF15382E),
-            Color(0xFF0B1F1D),
-            Color(0xFF061014),
-          ],
+          colors: [Color(0xFF263651), Color(0xFF171F32), Color(0xFF0B101C)],
           stops: [0.0, 0.55, 1.0],
         ),
       ),
@@ -723,7 +756,11 @@ class _HomeSaduPatternPainter extends CustomPainter {
       ..color = AppColors.gold.withAlpha(22)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.2;
-    canvas.drawCircle(Offset(cx, cy), min(size.width, size.height) * 0.28, ringPaint);
+    canvas.drawCircle(
+      Offset(cx, cy),
+      min(size.width, size.height) * 0.28,
+      ringPaint,
+    );
   }
 
   void _diamond(Canvas canvas, Offset c, double r, Paint paint) {
@@ -867,9 +904,9 @@ class _CoinsPill extends StatelessWidget {
 
   String _format(int n) {
     return n.toString().replaceAllMapped(
-          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-          (Match m) => '${m[1]},',
-        );
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+      (Match m) => '${m[1]},',
+    );
   }
 
   @override
@@ -923,11 +960,7 @@ class _CoinsPill extends StatelessWidget {
                   shape: BoxShape.circle,
                   color: AppColors.gold,
                 ),
-                child: const Icon(
-                  Icons.add,
-                  size: 11,
-                  color: Colors.black,
-                ),
+                child: const Icon(Icons.add, size: 11, color: Colors.black),
               ),
             ],
           ),
@@ -1025,261 +1058,109 @@ class _NavIconCircle extends StatelessWidget {
 }
 
 /// الشعار الملكي لـ "كوت بو ٤" مع ميدالية الديوانية وشريط الإحصائيات.
-class _HeroShowcase extends StatefulWidget {
-  const _HeroShowcase({
-    required this.statsFuture,
-    required this.compact,
-  });
+class _HeroShowcase extends StatelessWidget {
+  const _HeroShowcase({required this.statsFuture, required this.compact});
 
   final Future<PlayerStats?>? statsFuture;
   final bool compact;
 
   @override
-  State<_HeroShowcase> createState() => _HeroShowcaseState();
-}
-
-class _HeroShowcaseState extends State<_HeroShowcase>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _floatCtrl = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 4),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _floatCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     return Column(
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // ميدالية أوراق الديوانية الملكية
-        AnimatedBuilder(
-          animation: _floatCtrl,
-          builder: (context, child) {
-            final dy = sin(_floatCtrl.value * pi) * 4.0;
-            return Transform.translate(offset: Offset(0, -dy), child: child);
-          },
-          child: SizedBox(
-            height: widget.compact ? 112 : 124,
-            width: 230,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                // هالة ذهبية خلف الأوراق
-                Container(
-                  width: widget.compact ? 96 : 108,
-                  height: widget.compact ? 96 : 108,
+        ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Image.asset(
+                  'assets/diwaniya/lounge.jpg',
+                  fit: BoxFit.cover,
+                  alignment: const Alignment(0, -.20),
+                  excludeFromSemantics: true,
+                ),
+              ),
+              const Positioned.fill(
+                child: DecoratedBox(
                   decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
                       colors: [
-                        AppColors.gold.withAlpha(75),
-                        AppColors.gold.withAlpha(12),
                         Colors.transparent,
+                        Color(0x08141B25),
+                        Color(0xF20D1322),
                       ],
-                    ),
-                    border: Border.all(
-                      color: AppColors.gold.withAlpha(90),
-                      width: 1.2,
+                      stops: [0, .34, 1],
                     ),
                   ),
-                ),
-                Positioned(
-                  left: 24,
-                  top: 18,
-                  child: Transform.rotate(
-                    angle: -0.32,
-                    child: const PlayingCardView(
-                      card: PlayingCard.suited(Suit.diamonds, Rank.ace),
-                      width: 48,
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 52,
-                  top: 10,
-                  child: Transform.rotate(
-                    angle: -0.12,
-                    child: const PlayingCardView(
-                      card: PlayingCard.suited(Suit.hearts, Rank.king),
-                      width: 52,
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: 24,
-                  top: 18,
-                  child: Transform.rotate(
-                    angle: 0.32,
-                    child: const PlayingCardView(
-                      card: PlayingCard.suited(Suit.clubs, Rank.ten),
-                      width: 48,
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: 52,
-                  top: 10,
-                  child: Transform.rotate(
-                    angle: 0.12,
-                    child: const PlayingCardView(
-                      card: PlayingCard.suited(Suit.spades, Rank.ace),
-                      width: 52,
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 4,
-                  child: const PlayingCardView(
-                    card: PlayingCard.joker(JokerKind.red),
-                    width: 56,
-                    highlighted: true,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        // شارة العنوان الملكية
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: AppColors.gold.withAlpha(35),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.gold.withAlpha(130)),
-              ),
-              child: const Text(
-                '٤',
-                style: TextStyle(
-                  color: AppColors.goldLight,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 18,
-                  height: 1.0,
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              'كوت بو ٤',
-              style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                    color: AppColors.goldLight,
-                    fontWeight: FontWeight.w900,
-                    fontSize: widget.compact ? 30 : 34,
-                    height: 1.05,
-                    shadows: [
-                      Shadow(
-                        color: Colors.black.withAlpha(200),
-                        blurRadius: 16,
-                        offset: const Offset(0, 4),
+              ConstrainedBox(
+                constraints: BoxConstraints(minHeight: compact ? 172 : 214),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(19, 70, 19, 17),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'كوت بو ٤',
+                        style: Theme.of(context).textTheme.headlineLarge
+                            ?.copyWith(
+                              color: const Color(0xFFFFEBD5),
+                              fontWeight: FontWeight.w900,
+                            ),
                       ),
-                      Shadow(
-                        color: AppColors.gold.withAlpha(120),
-                        blurRadius: 22,
+                      const Text(
+                        'ديوانية الكوت الكويتية',
+                        style: TextStyle(color: Color(0xFFE4C3A7)),
                       ),
                     ],
                   ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          'ديوانية الورق الكويتية الأصيلة',
-          style: TextStyle(
-            color: Colors.white70,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.4,
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 12),
-        // شريط الإحصائيات الزجاجي المذهب
+        const SizedBox(height: 8),
         FutureBuilder<PlayerStats?>(
-          future: widget.statsFuture,
-          builder: (context, snap) {
-            final st = snap.data;
-            final games = st?.games ?? 0;
-            final wins = st?.wins ?? 0;
-            final rate = games == 0 ? 0 : ((wins / games) * 100).round();
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xCC0D2620), Color(0xCC061411)],
-                ),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.gold.withAlpha(90)),
-              ),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _miniStat('المباريات', '$games', Colors.white),
-                    _sep(),
-                    _miniStat('الانتصارات', '$wins', const Color(0xFF4BE0A8)),
-                    _sep(),
-                    _miniStat('نسبة الفوز', '$rate%', AppColors.goldLight),
-                  ],
-                ),
-              ),
+          future: statsFuture,
+          builder: (context, snapshot) {
+            final stats = snapshot.data;
+            if (stats == null || stats.games == 0) {
+              return const SizedBox.shrink();
+            }
+            return Wrap(
+              spacing: 14,
+              runSpacing: 6,
+              children: [
+                Text('${stats.games} مباراة'),
+                Text('${stats.wins} فوز'),
+              ],
             );
           },
         ),
       ],
     );
   }
-
-  Widget _miniStat(String label, String val, Color color) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          val,
-          style: TextStyle(
-            fontSize: 15.5,
-            fontWeight: FontWeight.w900,
-            color: color,
-            height: 1.1,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 10, color: Colors.white60),
-        ),
-      ],
-    );
-  }
-
-  Widget _sep() => Container(
-        width: 1,
-        height: 24,
-        margin: const EdgeInsets.symmetric(horizontal: 10),
-        color: Colors.white12,
-      );
 }
 
-/// بطاقات أوضاع اللعب الثلاث الفاخرة (لعب فردي، إنشاء ديوانية، انضمام بكود).
 class _PlayModesSection extends StatelessWidget {
   const _PlayModesSection({
     required this.online,
     this.isDeviceOnline = true,
     required this.onPlaySolo,
+    required this.onChallenges,
     required this.onCreateRoom,
     required this.onJoinRoom,
   });
 
   final bool online;
   final bool isDeviceOnline;
-  final VoidCallback onPlaySolo;
+  final VoidCallback? onPlaySolo;
+  final VoidCallback onChallenges;
   final VoidCallback onCreateRoom;
   final VoidCallback onJoinRoom;
 
@@ -1289,69 +1170,40 @@ class _PlayModesSection extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. بطاقة اللعب الفردي الملكية
-        _LuxuryModeCard(
-          title: 'اللعب الفردي • طاولة فورية',
-          subtitle: 'نافس بوتات الديوانية بمستوى عادي أو محترف',
-          badge: 'بدون إنترنت',
-          icon: Icons.style_rounded,
-          gradientColors: const [
-            Color(0xFFE5C158),
-            Color(0xFFC89B2B),
-            Color(0xFF9C7214),
-          ],
-          darkText: true,
-          onTap: () {
-            SoundService.instance.play(Sfx.click);
-            SoundService.instance.impact();
-            onPlaySolo();
-          },
+        FilledButton.icon(
+          onPressed: online ? onCreateRoom : null,
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFD39A69),
+            foregroundColor: const Color(0xFF24150F),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+          ),
+          icon: const Icon(Icons.add_circle_outline),
+          label: const Text('افتح ديوانية'),
         ),
-        const SizedBox(height: 12),
-
-        // 2. بطاقتا اللعب الجماعي أونلاين جنباً إلى جنب
-        Row(
-          children: [
-            Expanded(
-              child: _LuxurySubModeCard(
-                title: 'إنشاء ديوانية',
-                subtitle: 'افتح غرفة وشارك الكود',
-                icon: Icons.add_home_work_rounded,
-                accentColor: const Color(0xFF4BE0A8),
-                gradientColors: const [
-                  Color(0xEE143D32),
-                  Color(0xEE09211B),
-                ],
-                enabled: online,
-                badge: !isDeviceOnline ? 'أوفلاين' : null,
-                onTap: () {
-                  SoundService.instance.play(Sfx.click);
-                  onCreateRoom();
-                },
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _LuxurySubModeCard(
-                title: 'انضم بكود',
-                subtitle: 'ادخل كود غرفة ربعك',
-                icon: Icons.vpn_key_rounded,
-                accentColor: AppColors.goldLight,
-                gradientColors: const [
-                  Color(0xEE381D24),
-                  Color(0xEE1E0E13),
-                ],
-                enabled: online,
-                badge: !isDeviceOnline ? 'أوفلاين' : null,
-                onTap: () {
-                  SoundService.instance.play(Sfx.click);
-                  onJoinRoom();
-                },
-              ),
-            ),
-          ],
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: online ? onJoinRoom : null,
+          icon: const Icon(Icons.vpn_key_outlined),
+          label: const Text('انضم بكود الدعوة'),
         ),
-
+        const SizedBox(height: 16),
+        ListTile(
+          tileColor: const Color(0xFF202839),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(15),
+          ),
+          leading: const Icon(Icons.style_outlined, color: Color(0xFFDCAF8D)),
+          title: const Text('تحديات الديوانية'),
+          subtitle: const Text('اختبر قراراتك في مواقف من الكوت'),
+          trailing: const Icon(Icons.chevron_left_rounded),
+          onTap: onChallenges,
+        ),
+        if (onPlaySolo != null)
+          OutlinedButton.icon(
+            onPressed: onPlaySolo,
+            icon: const Icon(Icons.smart_toy_outlined),
+            label: const Text('طاولة التدريب الفردي'),
+          ),
         if (!online) ...[
           const SizedBox(height: 10),
           Container(
@@ -1379,7 +1231,7 @@ class _PlayModesSection extends StatelessWidget {
                 Flexible(
                   child: Text(
                     !isDeviceOnline
-                        ? 'لا يوجد اتصال بالإنترنت: وضع الأوفلاين مفعّل (طاولة اللعب الفردي ضد البوتات متاحة).'
+                        ? 'الغرف تحتاج اتصالاً بالإنترنت.'
                         : 'اللعب أونلاين غير مفعّل: اضبط مفاتيح Supabase.',
                     style: TextStyle(
                       color: !isDeviceOnline
@@ -1399,268 +1251,4 @@ class _PlayModesSection extends StatelessWidget {
       ],
     );
   }
-}
-
-class _LuxuryModeCard extends StatelessWidget {
-  const _LuxuryModeCard({
-    required this.title,
-    required this.subtitle,
-    required this.badge,
-    required this.icon,
-    required this.gradientColors,
-    required this.darkText,
-    required this.onTap,
-  });
-
-  final String title;
-  final String subtitle;
-  final String badge;
-  final IconData icon;
-  final List<Color> gradientColors;
-  final bool darkText;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = darkText ? const Color(0xFF1B1102) : Colors.white;
-    final subFg = darkText ? const Color(0xFF3E2908) : Colors.white70;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(22),
-        onTap: onTap,
-        child: Ink(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: gradientColors,
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(
-              color: Colors.white.withAlpha(160),
-              width: 1.3,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.gold.withAlpha(95),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: fg.withAlpha(28),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(icon, color: fg, size: 28),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            title,
-                            style: TextStyle(
-                              color: fg,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: fg.withAlpha(24),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            badge,
-                            style: TextStyle(
-                              color: fg,
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        color: subFg,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: fg.withAlpha(24),
-                ),
-                child: Icon(
-                  Icons.play_arrow_rounded,
-                  color: fg,
-                  size: 22,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LuxurySubModeCard extends StatelessWidget {
-  const _LuxurySubModeCard({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.accentColor,
-    required this.gradientColors,
-    required this.enabled,
-    this.badge,
-    required this.onTap,
-  });
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final Color accentColor;
-  final List<Color> gradientColors;
-  final bool enabled;
-  final String? badge;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Opacity(
-      opacity: enabled ? 1.0 : 0.6,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: Ink(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: gradientColors,
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: accentColor.withAlpha(130),
-                width: 1.2,
-              ),
-              boxShadow: const [
-                BoxShadow(
-                  color: Colors.black45,
-                  blurRadius: 12,
-                  offset: Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: accentColor.withAlpha(32),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(icon, color: accentColor, size: 22),
-                    ),
-                    if (badge != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0x33F59E0B),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: const Color(0xFFF59E0B).withAlpha(150),
-                            width: 0.8,
-                          ),
-                        ),
-                        child: Text(
-                          badge!,
-                          style: const TextStyle(
-                            color: Color(0xFFFDE68A),
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      )
-                    else
-                      Icon(
-                        Icons.arrow_forward_ios_rounded,
-                        color: accentColor.withAlpha(180),
-                        size: 14,
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// متاح للاستخدام في الأماكن التي تحتاج العميل.
-SupabaseClient? maybeClient() {
-  if (!AppConfig.isOnlineConfigured) return null;
-  return Supabase.instance.client;
 }

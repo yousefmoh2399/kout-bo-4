@@ -16,7 +16,7 @@ create table if not exists public.coin_transactions (
   id          uuid primary key default gen_random_uuid(),
   user_id     uuid not null references auth.users(id) on delete cascade,
   amount      int not null, -- موجب للشحن والجوائز، سالب للرسوم
-  type        text not null check (type in ('welcome_bonus', 'apple_purchase', 'myfatoorah_purchase', 'room_entry', 'room_win', 'room_refund', 'room_extend_time', 'admin_gift')),
+  type        text not null check (type in ('welcome_bonus', 'apple_purchase', 'myfatoorah_purchase', 'room_entry', 'room_win', 'room_refund', 'room_extend_time', 'admin_gift', 'purchase_refund')),
   room_code   text, -- كود الغرفة (بدون قيد خارجي حتى يبقى كود الغرفة في السجل المالي دائماً)
   order_id    text, -- رقم طلب شراء أبل أو رقم فاتورة ماي فاتورة
   balance_after bigint not null,
@@ -29,7 +29,7 @@ alter table if exists public.coin_transactions
   drop constraint if exists coin_transactions_type_check;
 alter table if exists public.coin_transactions 
   add constraint coin_transactions_type_check 
-  check (type in ('welcome_bonus', 'apple_purchase', 'myfatoorah_purchase', 'room_entry', 'room_win', 'room_refund', 'room_extend_time', 'admin_gift'));
+  check (type in ('welcome_bonus', 'apple_purchase', 'myfatoorah_purchase', 'room_entry', 'room_win', 'room_refund', 'room_extend_time', 'admin_gift', 'purchase_refund'));
 
 -- إزالة أي قيد خارجي سابق لـ room_code لمنع أي تعارض مفاتيح عند إنشاء الغرف
 alter table if exists public.coin_transactions 
@@ -448,12 +448,14 @@ end $$;
 
 -- ───────────────────────────── الصلاحيات (Grants) ─────────────────────────────
 grant execute on function public.sync_profile(text, boolean) to authenticated;
-grant execute on function public.refund_room_stakes_for_user(uuid) to authenticated;
+revoke execute on function public.refund_room_stakes_for_user(uuid) from public, anon, authenticated;
 grant execute on function public.create_room_with_stake(text, int, int, int) to authenticated;
 grant execute on function public.join_room_with_stake(text, text) to authenticated;
 grant execute on function public.award_room_winnings(text, int) to authenticated;
 grant execute on function public.leave_room(text) to authenticated;
 grant execute on function public.switch_seat(text, int) to authenticated;
 grant execute on function public.extend_room_time(text, int) to authenticated;
-grant execute on function public.credit_myfatoorah_purchase(uuid, int, text, numeric, text) to authenticated, anon;
-grant execute on function public.credit_apple_purchase(uuid, int, text, text) to authenticated, anon;
+revoke execute on function public.credit_myfatoorah_purchase(uuid, int, text, numeric, text) from public, anon, authenticated;
+grant execute on function public.credit_myfatoorah_purchase(uuid, int, text, numeric, text) to service_role;
+revoke execute on function public.credit_apple_purchase(uuid, int, text, text) from public, anon, authenticated;
+grant execute on function public.credit_apple_purchase(uuid, int, text, text) to service_role;

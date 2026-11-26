@@ -1,8 +1,6 @@
-import 'dart:async';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -23,9 +21,6 @@ class CoinPackage {
     required this.matchesText,
     required this.coins,
     required this.bonus,
-    required this.kwdAmount,
-    required this.priceString,
-    required this.usdPriceString,
     required this.icon,
     this.badge,
     this.isPopular = false,
@@ -36,9 +31,6 @@ class CoinPackage {
   final String matchesText;
   final int coins;
   final int bonus;
-  final double kwdAmount;
-  final String priceString;
-  final String usdPriceString;
   final IconData icon;
   final String? badge;
   final bool isPopular;
@@ -53,9 +45,6 @@ const List<CoinPackage> kCoinPackages = [
     matchesText: 'صكة كاملة ٢٠ دقيقة • ٥٠٠ نقطة',
     coins: 500,
     bonus: 0,
-    kwdAmount: 0.500,
-    priceString: '0.500 د.ك',
-    usdPriceString: '\$1.99',
     icon: Icons.hourglass_top_rounded,
   ),
   CoinPackage(
@@ -64,9 +53,6 @@ const List<CoinPackage> kCoinPackages = [
     matchesText: 'صكتان كاملتان ٤٠ دقيقة • ١,٠٠٠ نقطة',
     coins: 1000,
     bonus: 0,
-    kwdAmount: 1.000,
-    priceString: '1.000 د.ك',
-    usdPriceString: '\$2.99',
     icon: Icons.monetization_on_outlined,
   ),
   CoinPackage(
@@ -75,9 +61,6 @@ const List<CoinPackage> kCoinPackages = [
     matchesText: '١١ صكة (٣ ساعات و٤٠ دقيقة) • ٥,٠٠٠ + ٥٠٠ هدية',
     coins: 5000,
     bonus: 500,
-    kwdAmount: 5.000,
-    priceString: '5.000 د.ك',
-    usdPriceString: '\$14.99',
     icon: Icons.savings_outlined,
     badge: 'الأكثر طلباً 🔥 (+500 بونص)',
     isPopular: true,
@@ -88,9 +71,6 @@ const List<CoinPackage> kCoinPackages = [
     matchesText: '٣٥ صكة (١١.٥ ساعة لعب) • ١٥,٠٠٠ + ٢,٥٠٠ هدية',
     coins: 15000,
     bonus: 2500,
-    kwdAmount: 15.000,
-    priceString: '15.000 د.ك',
-    usdPriceString: '\$49.99',
     icon: Icons.inventory_2_outlined,
     badge: 'توفير إضافي ✨ (+2,500 بونص)',
   ),
@@ -100,9 +80,6 @@ const List<CoinPackage> kCoinPackages = [
     matchesText: '١٣٠ صكة (أكثر من ٤٣ ساعة) • ٥٠,٠٠٠ + ١٥,٠٠٠ هدية',
     coins: 50000,
     bonus: 15000,
-    kwdAmount: 50.000,
-    priceString: '50.000 د.ك',
-    usdPriceString: '\$149.99',
     icon: Icons.workspace_premium_rounded,
     badge: 'القيمة الأفضل 👑 (+15,000 بونص)',
   ),
@@ -126,31 +103,31 @@ class StorePage extends StatefulWidget {
   State<StorePage> createState() => _StorePageState();
 }
 
-class _StorePageState extends State<StorePage> {
-  int _currentCoins = 500;
+class _StorePageState extends State<StorePage> with WidgetsBindingObserver {
+  int? _currentCoins;
   bool _loading = true;
   String? _purchasingId;
 
-  AppleIapService get _iap => AppleIapService.instance;
+  AppleIapService? get _iap => AppleIapService.instance;
 
   @override
   void initState() {
     super.initState();
-    _fetchBalance();
-    _initAppleIap();
+    WidgetsBinding.instance.addObserver(this);
+    if (_apple) _iap?.onPurchaseCompleted = _onApplePurchaseCompleted;
+    _refreshStore();
   }
 
-  void _initAppleIap() {
-    _iap.onPurchaseCompleted = _onApplePurchaseCompleted;
-    _iap.initialize().then((_) {
-      if (mounted) setState(() {});
-    });
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshStore();
   }
 
   @override
   void dispose() {
-    if (_iap.onPurchaseCompleted == _onApplePurchaseCompleted) {
-      _iap.onPurchaseCompleted = null;
+    WidgetsBinding.instance.removeObserver(this);
+    if (_iap?.onPurchaseCompleted == _onApplePurchaseCompleted) {
+      _iap?.onPurchaseCompleted = null;
     }
     super.dispose();
   }
@@ -199,11 +176,6 @@ class _StorePageState extends State<StorePage> {
     }
   }
 
-  Future<void> _restorePurchases() async {
-    showSnack(context, 'جارٍ استعادة المشتريات من Apple App Store...');
-    await _iap.restorePurchases();
-  }
-
   Future<void> _fetchBalance() async {
     setState(() => _loading = true);
     final uid = context.read<AuthCubit>().state.userId;
@@ -214,6 +186,7 @@ class _StorePageState extends State<StorePage> {
             .select('coins')
             .eq('id', uid)
             .maybeSingle();
+        if (!mounted || context.read<AuthCubit>().state.userId != uid) return;
         if (row != null && row['coins'] != null) {
           _currentCoins = (row['coins'] as num).toInt();
         }
@@ -222,520 +195,194 @@ class _StorePageState extends State<StorePage> {
     if (mounted) setState(() => _loading = false);
   }
 
-  /// تنفيذ عملية الشراء والدفع
-  Future<void> _handlePurchase(CoinPackage package) async {
-    SoundService.instance.play(Sfx.click);
-    final auth = context.read<AuthCubit>().state;
-    final uid = auth.userId;
+  bool get _apple => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  bool get _external =>
+      kIsWeb ||
+      (defaultTargetPlatform == TargetPlatform.android &&
+          const bool.fromEnvironment('EXTERNAL_ANDROID_CHECKOUT'));
+  final Map<String, num> _gatewayPrices = {};
+  bool get _gatewayReady => _gatewayPrices.isNotEmpty;
+  bool _refreshingInvoices = false;
+  static const _gateway = MyFatoorahService();
 
-    // التحقق الصارم: إذا كان اللاعب داخلاً كـ Guest أو غير مسجل
-    if (auth.isGuest || uid == null || uid == 'local') {
-      await showLuxuryDialog<void>(
-        context: context,
-        title: 'تسجيل الدخول مطلوب',
-        icon: Icons.account_circle_outlined,
-        accentColor: AppColors.gold,
-        content: const Text(
-          'أنت مسجل حالياً كـ (زائر / Guest).\nيرجى تسجيل الدخول بحسابك أولاً لحفظ رصيد نقاطك ومشترياتك بأمان.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.5),
-        ),
-        actions: [
-          GoldButton(
-            label: 'تسجيل الدخول الآن',
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            onPressed: () {
-              Navigator.pop(context);
-              context.read<AuthCubit>().signOut();
-            },
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('إلغاء', style: TextStyle(color: Colors.white54)),
-          ),
-        ],
-      );
+  Future<void> _refreshStore() async {
+    await _fetchBalance();
+    if (!mounted) return;
+    if (_apple) {
+      await _iap?.refreshProducts();
+      await _iap?.retryUnfinished();
+    } else if (_external) {
+      final uid = context.read<AuthCubit>().state.userId;
+      if (uid != null && uid != 'local') {
+        try {
+          final catalog = await invokePayment({'action': 'catalog'});
+          if (!mounted || context.read<AuthCubit>().state.userId != uid) return;
+          _gatewayPrices.clear();
+          final products = catalog['products'];
+          if (catalog['myfatoorah'] == true && products is List) {
+            for (final row in products.whereType<Map>()) {
+              final id = row['product_id'];
+              final price = row['kwd_price'];
+              if (id is String && price is num && price > 0) {
+                _gatewayPrices[id] = price;
+              }
+            }
+          }
+        } catch (_) {
+          _gatewayPrices.clear();
+        }
+        await _refreshInvoices();
+      }
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _refreshInvoices() async {
+    if (!_external || _refreshingInvoices || !mounted) return;
+    final auth = context.read<AuthCubit>();
+    final uid = auth.state.userId;
+    if (uid == null || uid == 'local' || auth.state.isGuest) return;
+    _refreshingInvoices = true;
+    try {
+      final rows = await Supabase.instance.client
+          .from('payments')
+          .select('id')
+          .eq('user_id', uid)
+          .eq('provider', 'myfatoorah')
+          .inFilter('status', ['pending', 'failed'])
+          .not('provider_ref', 'is', null)
+          .order('created_at', ascending: false)
+          .limit(5);
+      for (final row in rows) {
+        if (!mounted || auth.state.userId != uid) break;
+        try {
+          if (await _gateway.status(row['id'] as String) == 'paid' && mounted) {
+            showSnack(context, 'تم تأكيد الدفع وإضافة النقاط.');
+          }
+        } catch (_) {}
+      }
+      if (mounted && auth.state.userId == uid) {
+        await auth.refreshCoins();
+        if (mounted) await _fetchBalance();
+      }
+    } catch (_) {
+      // A refresh can be retried without creating another invoice.
+    } finally {
+      _refreshingInvoices = false;
+    }
+  }
+
+  Future<void> _handlePurchase(CoinPackage package) async {
+    if (_purchasingId != null) return;
+    final auth = context.read<AuthCubit>().state;
+    if (auth.isGuest || auth.userId == null || auth.userId == 'local') {
+      showSnack(context, 'سجّل دخولك أولاً لحفظ الرصيد والمشتريات.');
       return;
     }
-
-    final hasApple = _iap.isAvailable;
-    final hasMyFatoorah = AppConfig.isMyFatoorahConfigured;
-
-    if (hasApple && hasMyFatoorah) {
-      await _showPaymentMethodSheet(package, uid, auth.name);
-    } else if (hasApple) {
-      await _purchaseWithApple(package);
-    } else {
-      await _purchaseWithMyFatoorah(package, uid, auth.name);
-    }
-  }
-
-  /// شراء الباقة عبر متجر أبل الرسمي (StoreKit / Apple Pay)
-  Future<void> _purchaseWithApple(CoinPackage package) async {
     setState(() => _purchasingId = package.id);
-    final started = await _iap.buyProduct(package.id);
-    if (!started && mounted) {
-      setState(() => _purchasingId = null);
-      await showLuxuryDialog<void>(
-        context: context,
-        title: 'باقة Apple قيد المزامنة',
-        icon: Icons.apple_rounded,
-        accentColor: AppColors.gold,
-        content: Text(
-          'تعذر جلب الباقة (${package.title}) من أبل StoreKit حالياً.\n\nقد يستغرق تفعيل الباقات الجديدة على سيرفرات أبل من ساعة إلى ساعتين، وتأكد من اكتمال اتفاقية (Paid Applications) في App Store Connect.\n\nهل ترغب بالدفع فوراً عبر كي نت (KNET) بدلاً من ذلك؟',
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.5),
-        ),
-        actions: [
-          GoldButton(
-            label: 'إلغاء',
-            outlined: true,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            onPressed: () => Navigator.pop(context),
-          ),
-          GoldButton(
-            label: 'ادفع عبر كي نت',
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            onPressed: () {
-              Navigator.pop(context);
-              final auth = context.read<AuthCubit>().state;
-              if (auth.userId != null) {
-                _purchaseWithMyFatoorah(package, auth.userId!, auth.name);
-              }
-            },
-          ),
-        ],
-      );
+    try {
+      if (_apple) {
+        if (await _iap?.buyProduct(package.id) == true) return;
+        if (mounted) {
+          showSnack(context, 'تعذر بدء الشراء. حدّث المتجر وحاول مجدداً.');
+        }
+      } else if (_external && _gatewayPrices.containsKey(package.id)) {
+        final invoice = await _gateway.createInvoice(
+          package.id,
+          kIsWeb ? 'web' : 'android',
+        );
+        if (!mounted || context.read<AuthCubit>().state.userId != auth.userId) {
+          return;
+        }
+        if (!await launchUrl(
+          invoice.url,
+          mode: LaunchMode.externalApplication,
+        )) {
+          if (mounted) showSnack(context, 'تعذر فتح صفحة الدفع.');
+        } else if (mounted) {
+          showSnack(context, 'بعد الدفع ارجع للمتجر وحدّث الرصيد.');
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        showSnack(
+          context,
+          'تعذر بدء الدفع. حدّث الرصيد قبل المحاولة مرة أخرى.',
+        );
+      }
+    } finally {
+      if (mounted && (!_apple || _iap?.purchaseInProgress != true)) {
+        setState(() => _purchasingId = null);
+      }
     }
   }
 
-  /// نافذة اختيار وسيلة الدفع عند توفر كل من أبل وماي فاتورة
-  Future<void> _showPaymentMethodSheet(
-    CoinPackage package,
-    String uid,
-    String customerName,
-  ) async {
-    final appleProduct = _iap.products[package.id];
-    final applePrice = appleProduct?.price ?? package.usdPriceString;
-
+  Future<void> _showPurchaseHistory() async {
+    final user = context.read<AuthCubit>().state;
+    final uid = user.userId;
+    if (user.isGuest || uid == null || uid == 'local') return;
+    final payments = Supabase.instance.client
+        .from('payments')
+        .select('coins,status,provider_ref,created_at')
+        .eq('user_id', uid)
+        .eq('provider', _apple ? 'apple' : 'myfatoorah')
+        .order('created_at', ascending: false)
+        .limit(20);
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF0F261B),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        side: BorderSide(color: AppColors.gold, width: 1.5),
-      ),
-      builder: (ctx) {
-        return SafeArea(
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                Center(
-                  child: Container(
-                    width: 44,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.white24,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'اختر وسيلة الدفع - ${package.title}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: AppColors.goldLight,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 16,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'المجموع: ${package.totalCoins} نقطة',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-                const SizedBox(height: 18),
-
-                // خيار أبل ستور الرسمي
-                InkWell(
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _purchaseWithApple(package);
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * .65,
+          child: Column(
+            children: [
+              Text('سجل الشراء', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 10),
+              Expanded(
+                child: FutureBuilder(
+                  future: payments,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return const Center(child: Text('تعذر تحميل السجل.'));
+                    }
+                    final rows = snapshot.data;
+                    if (rows == null) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    if (rows.isEmpty) {
+                      return const Center(
+                        child: Text('لا توجد عمليات شراء مسجلة.'),
+                      );
+                    }
+                    return ListView.builder(
+                      itemCount: rows.length,
+                      itemBuilder: (context, index) {
+                        final row = rows[index];
+                        final status = switch (row['status']) {
+                          'paid' => 'مؤكدة',
+                          'refunded' => 'مستردة',
+                          'failed' => 'تعذر الدفع',
+                          'canceled' => 'ملغاة',
+                          'expired' => 'منتهية',
+                          _ => 'قيد التحقق',
+                        };
+                        return ListTile(
+                          title: Text('${row['coins']} نقطة'),
+                          subtitle: row['provider_ref'] == null
+                              ? null
+                              : Text('${row['provider_ref']}'),
+                          trailing: Text(status),
+                        );
+                      },
+                    );
                   },
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    decoration: BoxDecoration(
-                      color: Colors.black45,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.white24),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.apple_rounded, size: 28, color: Colors.white),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Apple In-App Purchase',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'الدفع بـ Face ID / Touch ID ($applePrice)',
-                                style: const TextStyle(color: Colors.white60, fontSize: 11),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.chevron_left_rounded, color: Colors.white54),
-                      ],
-                    ),
-                  ),
                 ),
-                const SizedBox(height: 10),
-
-                // خيار كي نت ماي فاتورة
-                InkWell(
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _purchaseWithMyFatoorah(package, uid, customerName);
-                  },
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1B3D2B),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.gold.withAlpha(120)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.credit_card_rounded, size: 26, color: AppColors.goldLight),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'كي نت (KNET) • فيزا • ماستركارد',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'عبر بوابة ماي فاتورة (${package.priceString})',
-                                style: const TextStyle(color: Colors.white60, fontSize: 11),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.chevron_left_rounded, color: Colors.white54),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-            ),
-          ),
-        ),
-      );
-    },
-    );
-  }
-
-  /// تنفيذ الشراء عبر بوابة ماي فاتورة
-  Future<void> _purchaseWithMyFatoorah(
-    CoinPackage package,
-    String uid,
-    String customerName,
-  ) async {
-    setState(() => _purchasingId = package.id);
-
-    try {
-      if (AppConfig.isMyFatoorahConfigured) {
-        // جلب البريد المسجل للمستخدم إن وجد
-        String? email;
-        try {
-          email = Supabase.instance.client.auth.currentUser?.email;
-        } catch (_) {}
-
-        // 1. إنشاء رابط فاتورة الدفع من ماي فاتورة
-        final invRes = await MyFatoorahService.instance.createPaymentInvoice(
-          kwdAmount: package.kwdAmount,
-          customerName: customerName,
-          userId: uid,
-          packageId: package.id,
-          customerEmail: email,
-        );
-
-        if (!invRes.isSuccess || invRes.paymentUrl == null) {
-          if (mounted) {
-            setState(() => _purchasingId = null);
-            await showLuxuryDialog<void>(
-              context: context,
-              title: 'تعذر فتح بوابة الدفع',
-              icon: Icons.error_outline_rounded,
-              accentColor: AppColors.danger,
-              content: Text(
-                invRes.errorMessage ?? 'حدث خطأ أثناء التواصل مع ماي فاتورة',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70),
               ),
-              actions: [
-                GoldButton(
-                  label: 'إغلاق',
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ],
-            );
-          }
-          return;
-        }
-
-        // 2. فتح صفحة الدفع في متصفح آمن داخل التطبيق (تدعم KNET وأبل باي وفيزا)
-        final uri = Uri.parse(invRes.paymentUrl!);
-        await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
-
-        // 3. عند العودة: التحقق من نجاح الدفع مع ماي فاتورة
-        if (!mounted) return;
-        await _verifyPayment(package, invRes.invoiceId!);
-      } else {
-        // إذا لم يُضف العميل الـ API Token بعد، تشغيل وضع المحاكاة للتجربة
-        await _simulatePurchase(package, uid);
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _purchasingId = null);
-        showSnack(context, 'حدث خطأ أثناء معالجة الطلب: $e');
-      }
-    }
-  }
-
-  /// التحقق من إتمام الفاتورة بعد عودة اللاعب من صفحة الدفع
-  Future<void> _verifyPayment(CoinPackage package, String invoiceId) async {
-    // إظهار نافذة جارٍ التحقق
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF0F261B),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: AppColors.gold, width: 1.4),
-        ),
-        title: Row(
-          children: [
-            const SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(strokeWidth: 2.4, color: AppColors.goldLight),
-            ),
-            const SizedBox(width: 12),
-            Text(
-              'التحقق من الدفع',
-              style: GoogleFonts.tajawal(
-                color: AppColors.goldLight,
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ],
-        ),
-        content: Text(
-          'جارٍ التأكد من إتمام العملية من بوابة ماي فاتورة...',
-          style: GoogleFonts.tajawal(
-            color: Colors.white,
-            fontSize: 14.5,
-            fontWeight: FontWeight.w600,
-            height: 1.4,
+            ],
           ),
         ),
       ),
-    );
-
-    // انتظار قصير للتأكد من وصول تحديث البوابة
-    await Future<void>.delayed(const Duration(milliseconds: 1500));
-    final status = await MyFatoorahService.instance.checkPaymentStatus(invoiceId);
-
-    if (!mounted) return;
-    Navigator.of(context, rootNavigator: true).pop(); // إغلاق نافذة التحقق
-
-    if (status.isPaid) {
-      await _creditAccount(package, invoiceId, status.paymentGateway);
-    } else {
-      setState(() => _purchasingId = null);
-      showSnack(
-        context,
-        'لم يتم استكمال عملية الدفع أو تم إلغاؤها.',
-        isError: true,
-      );
-      await showLuxuryDialog<void>(
-        context: context,
-        title: 'حالة الدفع',
-        icon: Icons.info_outline_rounded,
-        accentColor: const Color(0xFFF59E0B),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'لم يتم استكمال عملية الدفع أو تم إلغاؤها.',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.tajawal(
-                color: Colors.white,
-                fontSize: 16.5,
-                fontWeight: FontWeight.w800,
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'لم يتم خصم أي مبالغ من حسابك. يمكنك إعادة المحاولة في أي وقت.',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.tajawal(
-                color: Colors.white70,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                height: 1.35,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          GoldButton(
-            label: 'حسناً',
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-            onPressed: () => Navigator.pop(context),
-          ),
-        ],
-      );
-    }
-  }
-
-  /// محاكاة الشحن في بيئة التطوير (عند عدم توفر الـ API Token)
-  Future<void> _simulatePurchase(CoinPackage package, String uid) async {
-    await Future<void>.delayed(const Duration(milliseconds: 1200));
-    final simulatedId = 'MF_SIM_${DateTime.now().millisecondsSinceEpoch}';
-    await _creditAccount(package, simulatedId, 'KNET (تجريبي)');
-  }
-
-  /// إضافة النقاط إلى حساب اللاعب في Supabase مع حماية ثلاثية متكاملة
-  Future<void> _creditAccount(CoinPackage package, String invoiceId, String? gateway) async {
-    final authCubit = context.read<AuthCubit>();
-    final uid = authCubit.state.userId;
-    bool dbCredited = false;
-
-    if (uid != null && uid != 'local' && AppConfig.isOnlineConfigured) {
-      // 1. محاولة الشحن الذري عبر دالة ماي فاتورة في Supabase
-      try {
-        await Supabase.instance.client.rpc('credit_myfatoorah_purchase', params: {
-          'p_user_id': uid,
-          'p_coins': package.totalCoins,
-          'p_invoice_id': invoiceId,
-          'p_kwd_amount': package.kwdAmount,
-          'p_package_id': package.id,
-        });
-        dbCredited = true;
-      } catch (e) {
-        debugPrint('[StorePage] credit_myfatoorah_purchase failed: $e');
-      }
-
-      // 2. محاولة بديلة عبر دالة الشحن العامة في حال لم تُنشأ دالة ماي فاتورة بعد
-      if (!dbCredited) {
-        try {
-          await Supabase.instance.client.rpc('credit_apple_purchase', params: {
-            'p_user_id': uid,
-            'p_coins': package.totalCoins,
-            'p_order_id': invoiceId,
-            'p_product_id': package.id,
-          });
-          dbCredited = true;
-        } catch (e) {
-          debugPrint('[StorePage] credit_apple_purchase failed: $e');
-        }
-      }
-
-      // 3. محاولة شحن مباشرة لجدول profiles كحل طوارئ لضمان عدم ضياع نقاط اللاعب أبداً
-      if (!dbCredited) {
-        try {
-          final row = await Supabase.instance.client
-              .from('profiles')
-              .select('coins')
-              .eq('id', uid)
-              .maybeSingle();
-          final current = (row?['coins'] as num?)?.toInt() ?? _currentCoins;
-          final updated = current + package.totalCoins;
-          await Supabase.instance.client
-              .from('profiles')
-              .update({'coins': updated, 'updated_at': DateTime.now().toIso8601String()})
-              .eq('id', uid);
-          dbCredited = true;
-        } catch (e) {
-          debugPrint('[StorePage] direct profile coins update fallback error: $e');
-        }
-      }
-    }
-
-    if (!mounted) return;
-    final newBalance = _currentCoins + package.totalCoins;
-    setState(() {
-      _currentCoins = newBalance;
-      _purchasingId = null;
-    });
-    authCubit.setCoins(newBalance);
-    authCubit.refreshCoins();
-
-    SoundService.instance.play(Sfx.win);
-    await showLuxuryDialog<void>(
-      context: context,
-      title: 'تم الشحن بنجاح!',
-      icon: Icons.check_circle_rounded,
-      accentColor: AppColors.goldLight,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.stars_rounded, color: AppColors.goldLight, size: 54),
-          const SizedBox(height: 12),
-          Text(
-            'تمت إضافة +${package.totalCoins} نقطة إلى رصيدك.',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-              fontSize: 15,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'المبلغ: ${package.priceString} • ${gateway ?? "ماي فاتورة"}',
-            style: const TextStyle(color: Colors.white54, fontSize: 12),
-          ),
-        ],
-      ),
-      actions: [
-        GoldButton(
-          label: 'رائع',
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ],
     );
   }
 
@@ -746,85 +393,99 @@ class _StorePageState extends State<StorePage> {
         title: const Text('متجر النقاط'),
         centerTitle: true,
         actions: [
-          IconButton(
-            tooltip: 'استعادة المشتريات',
-            icon: const Icon(Icons.restore_rounded),
-            onPressed: _restorePurchases,
-          ),
+          if (!context.watch<AuthCubit>().state.isGuest)
+            IconButton(
+              tooltip: 'سجل الشراء',
+              icon: const Icon(Icons.history_rounded),
+              onPressed: _showPurchaseHistory,
+            ),
           IconButton(
             tooltip: 'تحديث الرصيد',
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: _fetchBalance,
+            onPressed: _refreshStore,
           ),
         ],
       ),
       body: FeltBackground(
         child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-            children: [
-              // كارت الرصيد الحالي
-              _buildBalanceHeader(),
-              const SizedBox(height: 12),
-
-              // تنبيه الدخول كضيف
-              if (context.watch<AuthCubit>().state.isGuest) ...[
-                _buildGuestWarningBanner(),
-                const SizedBox(height: 12),
-              ],
-
-              // بطاقة بوابة الدفع المعتمدة (MyFatoorah / KNET)
-              _buildPaymentGatewayBanner(),
-              const SizedBox(height: 14),
-
-              // رسالة تنبيه عند نقص الرصيد المطلوب لغرفة معينة
-              if (widget.requiredPoints != null &&
-                  _currentCoins < widget.requiredPoints!) ...[
-                _buildDeficitWarning(widget.requiredPoints!),
-                const SizedBox(height: 18),
-              ],
-
-              Row(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: ListView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 14,
+                ),
                 children: [
-                  const Expanded(
-                    child: Text(
-                      'باقات شحن النقاط',
-                      style: TextStyle(
-                        color: AppColors.goldLight,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 16,
+                  // كارت الرصيد الحالي
+                  _buildBalanceHeader(),
+                  const SizedBox(height: 12),
+
+                  // تنبيه الدخول كضيف
+                  if (context.watch<AuthCubit>().state.isGuest) ...[
+                    _buildGuestWarningBanner(),
+                    const SizedBox(height: 12),
+                  ],
+
+                  // بطاقة بوابة الدفع المعتمدة (MyFatoorah / KNET)
+                  _buildPaymentGatewayBanner(),
+                  const SizedBox(height: 14),
+
+                  // رسالة تنبيه عند نقص الرصيد المطلوب لغرفة معينة
+                  if (widget.requiredPoints != null &&
+                      _currentCoins != null &&
+                      _currentCoins! < widget.requiredPoints!) ...[
+                    _buildDeficitWarning(widget.requiredPoints!),
+                    const SizedBox(height: 18),
+                  ],
+
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'باقات شحن النقاط',
+                          style: TextStyle(
+                            color: AppColors.goldLight,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 16,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: AppColors.gold.withAlpha(30),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.gold.withAlpha(120)),
-                    ),
-                    child: const Text(
-                      '٥٠٠ نقطة = صكة',
-                      style: TextStyle(
-                        color: AppColors.goldLight,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 11,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.gold.withAlpha(30),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: AppColors.gold.withAlpha(120),
+                          ),
+                        ),
+                        child: const Text(
+                          '٥٠٠ نقطة = صكة',
+                          style: TextStyle(
+                            color: AppColors.goldLight,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 11,
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
+                  const SizedBox(height: 10),
+
+                  // قائمة الباقات
+                  for (final pkg in kCoinPackages) ...[
+                    _buildPackageCard(pkg),
+                    const SizedBox(height: 12),
+                  ],
+
+                  const SizedBox(height: 16),
                 ],
               ),
-              const SizedBox(height: 10),
-
-              // قائمة الباقات
-              for (final pkg in kCoinPackages) ...[
-                _buildPackageCard(pkg),
-                const SizedBox(height: 12),
-              ],
-
-              const SizedBox(height: 16),
-              _buildSecurityFooter(),
-            ],
+            ),
           ),
         ),
       ),
@@ -843,7 +504,11 @@ class _StorePageState extends State<StorePage> {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.gold.withAlpha(140), width: 1.3),
         boxShadow: const [
-          BoxShadow(color: Colors.black45, blurRadius: 12, offset: Offset(0, 4)),
+          BoxShadow(
+            color: Colors.black45,
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
         ],
       ),
       child: Row(
@@ -859,10 +524,7 @@ class _StorePageState extends State<StorePage> {
               ),
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
-                BoxShadow(
-                  color: AppColors.gold.withAlpha(130),
-                  blurRadius: 12,
-                ),
+                BoxShadow(color: AppColors.gold.withAlpha(130), blurRadius: 12),
               ],
             ),
             child: const Icon(
@@ -892,7 +554,9 @@ class _StorePageState extends State<StorePage> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : Text(
-                        '$_currentCoins نقطة',
+                        _currentCoins == null
+                            ? 'غير متاح'
+                            : '$_currentCoins نقطة',
                         style: const TextStyle(
                           color: AppColors.goldLight,
                           fontWeight: FontWeight.w900,
@@ -908,53 +572,14 @@ class _StorePageState extends State<StorePage> {
   }
 
   Widget _buildPaymentGatewayBanner() {
-    final hasMf = AppConfig.isMyFatoorahConfigured;
-    final hasApple = _iap.isAvailable;
-    final isSecured = hasMf || hasApple;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      decoration: BoxDecoration(
-        color: isSecured ? const Color(0x33008444) : Colors.amber.withAlpha(25),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isSecured ? const Color(0xFF00A859).withAlpha(140) : Colors.amber.withAlpha(120),
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            isSecured ? Icons.verified_user_rounded : Icons.info_outline_rounded,
-            color: isSecured ? const Color(0xFF4BE0A8) : Colors.amber,
-            size: 22,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'طرق الدفع الرسمية المعتمدة',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  hasApple
-                      ? 'مدعوم رسميًا: متجر أبل (StoreKit) • كي نت (KNET) عبر ماي فاتورة.'
-                      : (hasMf
-                          ? 'بوابة ماي فاتورة: كي نت (KNET) • فيزا • ماستركارد (بالدينار الكويتي).'
-                          : 'وضع التجربة والمحاكاة مفعّل. عند التشغيل على أجهزة أبل أو وضع Token ستعمل البوابات مباشرة.'),
-                  style: const TextStyle(color: Colors.white70, fontSize: 10.5, height: 1.3),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    final text = _apple
+        ? 'الشراء عبر App Store. تظهر الأسعار بعملة حسابك.'
+        : _gatewayReady
+        ? 'يتم الدفع عبر صفحة ماي فاتورة.'
+        : 'بوابة الدفع غير متاحة حالياً. جرّب تحديث المتجر.';
+    return ListTile(
+      leading: const Icon(Icons.verified_user_outlined),
+      title: Text(text),
     );
   }
 
@@ -968,7 +593,11 @@ class _StorePageState extends State<StorePage> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.account_circle_outlined, color: Color(0xFFF39C12), size: 22),
+          const Icon(
+            Icons.account_circle_outlined,
+            color: Color(0xFFF39C12),
+            size: 22,
+          ),
           const SizedBox(width: 10),
           const Expanded(
             child: Column(
@@ -985,7 +614,11 @@ class _StorePageState extends State<StorePage> {
                 SizedBox(height: 2),
                 Text(
                   'سجّل الدخول بحسابك لتتمكن من الشحن وحفظ النقاط في حسابك.',
-                  style: TextStyle(color: Colors.white70, fontSize: 10.5, height: 1.3),
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 10.5,
+                    height: 1.3,
+                  ),
                 ),
               ],
             ),
@@ -1007,7 +640,7 @@ class _StorePageState extends State<StorePage> {
   }
 
   Widget _buildDeficitWarning(int required) {
-    final deficit = required - _currentCoins;
+    final deficit = required - (_currentCoins ?? 0);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -1017,7 +650,11 @@ class _StorePageState extends State<StorePage> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.info_outline_rounded, color: Color(0xFFFF7675), size: 22),
+          const Icon(
+            Icons.info_outline_rounded,
+            color: Color(0xFFFF7675),
+            size: 22,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -1036,6 +673,12 @@ class _StorePageState extends State<StorePage> {
 
   Widget _buildPackageCard(CoinPackage pkg) {
     final isBusy = _purchasingId == pkg.id;
+    final gatewayPrice = _gatewayPrices[pkg.id];
+    final price = _apple
+        ? _iap?.products[pkg.id]?.price
+        : gatewayPrice == null
+        ? null
+        : '${gatewayPrice.toStringAsFixed(3)} د.ك';
 
     return Container(
       decoration: BoxDecoration(
@@ -1121,7 +764,6 @@ class _StorePageState extends State<StorePage> {
                               ),
                             ),
                             if (pkg.bonus > 0) ...[
-                              const SizedBox(width: 6),
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 6,
@@ -1131,7 +773,9 @@ class _StorePageState extends State<StorePage> {
                                   color: const Color(0xFF2ECC71).withAlpha(40),
                                   borderRadius: BorderRadius.circular(6),
                                   border: Border.all(
-                                    color: const Color(0xFF2ECC71).withAlpha(140),
+                                    color: const Color(
+                                      0xFF2ECC71,
+                                    ).withAlpha(140),
                                   ),
                                 ),
                                 child: Text(
@@ -1153,12 +797,19 @@ class _StorePageState extends State<StorePage> {
 
                 // زر الشراء بالدينار الكويتي والدولار
                 ElevatedButton(
-                  onPressed: isBusy ? null : () => _handlePurchase(pkg),
+                  onPressed:
+                      _purchasingId != null ||
+                          price == null ||
+                          (_apple && _iap?.canBuy(pkg.id) != true)
+                      ? null
+                      : () => _handlePurchase(pkg),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor:
-                        pkg.isPopular ? AppColors.gold : const Color(0xFF2E4053),
-                    foregroundColor:
-                        pkg.isPopular ? const Color(0xFF1E1304) : Colors.white,
+                    backgroundColor: pkg.isPopular
+                        ? AppColors.gold
+                        : const Color(0xFF2E4053),
+                    foregroundColor: pkg.isPopular
+                        ? const Color(0xFF1E1304)
+                        : Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -1173,30 +824,7 @@ class _StorePageState extends State<StorePage> {
                           height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              pkg.priceString,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w900,
-                                fontSize: 13,
-                                height: 1.15,
-                              ),
-                            ),
-                            Text(
-                              pkg.usdPriceString,
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 10,
-                                color: pkg.isPopular
-                                    ? const Color(0xFF1E1304).withAlpha(190)
-                                    : Colors.white70,
-                                height: 1.1,
-                              ),
-                            ),
-                          ],
-                        ),
+                      : Text(price ?? 'غير متاحة'),
                 ),
               ],
             ),
@@ -1230,33 +858,6 @@ class _StorePageState extends State<StorePage> {
             ),
         ],
       ),
-    );
-  }
-
-  Widget _buildSecurityFooter() {
-    return Column(
-      children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: const [
-              Icon(Icons.lock_rounded, size: 14, color: Colors.white54),
-              SizedBox(width: 6),
-              Text(
-                'دفع آمن ومعتمد عبر Apple StoreKit وماي فاتورة (KNET)',
-                style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          'متوافق مع Apple In-App Purchase وشبكة المدفوعات الكويتية كي نت (KNET).',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.white38, fontSize: 10.5),
-        ),
-      ],
     );
   }
 }
